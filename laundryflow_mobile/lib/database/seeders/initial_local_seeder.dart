@@ -1,0 +1,242 @@
+import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../core/constants/app_constants.dart';
+import '../../core/security/password_hasher.dart';
+import '../../models/models.dart';
+import '../database_tables.dart';
+
+/// Seeder data master awal saat database SQLite pertama kali dibuat di perangkat.
+/// Catatan Penting: Tidak menyuntikkan data transaksi/keuangan dummy!
+/// Hanya menyiapkan Outlet Utama, akun Owner lokal ter-hash untuk bootstrap offline,
+/// katalog 11 layanan standar yang dapat diedit admin, serta pengaturan awal aplikasi.
+class InitialLocalSeeder {
+  InitialLocalSeeder._();
+
+  static const String defaultOutletId = '00000000-0000-4000-8000-000000000001';
+  static const String defaultOwnerUserId =
+      '00000000-0000-4000-8000-000000000002';
+
+  /// Kode akses awal instalasi offline pertama (langsung disarankan diubah di Pengaturan Profil).
+  /// Tidak disimpan dalam bentuk plaintext — di-hash dengan Salted Iterated SHA-256.
+  static const String initialBootstrapPin = '123456';
+
+  static Future<void> seed(DatabaseExecutor db) async {
+    const uuid = Uuid();
+    final now = DateTime.now().toUtc();
+
+    // 1. Outlet Utama Default
+    final outlet = OutletModel(
+      id: defaultOutletId,
+      code: AppConstants.defaultOutletCode,
+      name: 'LaundryKita Utama',
+      address: 'Jl. Contoh Usaha No. 1',
+      phone: '081200000000',
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+      syncStatus: SyncStatus.pending,
+    );
+    await db.insert(
+      DatabaseTables.outlets,
+      outlet.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
+
+    // 2. Akun Owner Bootstrap Lokal (Password ter-hash aman)
+    final owner = UserModel(
+      id: defaultOwnerUserId,
+      outletId: defaultOutletId,
+      name: 'Pemilik Usaha (Owner)',
+      email: 'owner@laundrykita.local',
+      phone: '081200000000',
+      passwordHash: PasswordHasher.hashPassword(initialBootstrapPin),
+      role: UserRole.owner,
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+      syncStatus: SyncStatus.pending,
+    );
+    await db.insert(
+      DatabaseTables.users,
+      owner.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
+
+    // 3. Katalog 11 Layanan Laundry Standar (Sesuai Bagian 9 Master Prompt)
+    final defaultServices = <ServiceModel>[
+      ServiceModel(
+        id: uuid.v4(),
+        outletId: defaultOutletId,
+        name: 'Cuci Reguler',
+        category: ServiceCategory.kiloan,
+        unitType: ServiceUnitType.kg,
+        price: 7000,
+        estimatedHours: 48,
+        description: 'Cuci bersih, kering, dan lipat rapi reguler (2 hari).',
+        createdAt: now,
+        updatedAt: now,
+      ),
+      ServiceModel(
+        id: uuid.v4(),
+        outletId: defaultOutletId,
+        name: 'Cuci Express',
+        category: ServiceCategory.express,
+        unitType: ServiceUnitType.kg,
+        price: 12000,
+        estimatedHours: 6,
+        description: 'Layanan prioritas selesai di hari yang sama (6 jam).',
+        createdAt: now,
+        updatedAt: now,
+      ),
+      ServiceModel(
+        id: uuid.v4(),
+        outletId: defaultOutletId,
+        name: 'Cuci Kering',
+        category: ServiceCategory.kiloan,
+        unitType: ServiceUnitType.kg,
+        price: 5500,
+        estimatedHours: 24,
+        description: 'Cuci dan pengeringan mesin tanpa setrika.',
+        createdAt: now,
+        updatedAt: now,
+      ),
+      ServiceModel(
+        id: uuid.v4(),
+        outletId: defaultOutletId,
+        name: 'Cuci dan Setrika',
+        category: ServiceCategory.kiloan,
+        unitType: ServiceUnitType.kg,
+        price: 8000,
+        estimatedHours: 48,
+        description: 'Paket lengkap cuci, kering, setrika uap, dan parfum.',
+        createdAt: now,
+        updatedAt: now,
+      ),
+      ServiceModel(
+        id: uuid.v4(),
+        outletId: defaultOutletId,
+        name: 'Setrika Saja',
+        category: ServiceCategory.kiloan,
+        unitType: ServiceUnitType.kg,
+        price: 5000,
+        estimatedHours: 24,
+        description: 'Jasa setrika uap rapi dan lipat plastik.',
+        createdAt: now,
+        updatedAt: now,
+      ),
+      ServiceModel(
+        id: uuid.v4(),
+        outletId: defaultOutletId,
+        name: 'Laundry Kiloan Hemat',
+        category: ServiceCategory.kiloan,
+        unitType: ServiceUnitType.kg,
+        price: 6000,
+        estimatedHours: 72,
+        description: 'Paket kiloan ekonomis estimasi 3 hari.',
+        createdAt: now,
+        updatedAt: now,
+      ),
+      ServiceModel(
+        id: uuid.v4(),
+        outletId: defaultOutletId,
+        name: 'Laundry Satuan (Kemeja/Jas)',
+        category: ServiceCategory.satuan,
+        unitType: ServiceUnitType.pcs,
+        price: 15000,
+        estimatedHours: 48,
+        description: 'Pencucian khusus pakaian satuan gantung hanger.',
+        createdAt: now,
+        updatedAt: now,
+      ),
+      ServiceModel(
+        id: uuid.v4(),
+        outletId: defaultOutletId,
+        name: 'Selimut',
+        category: ServiceCategory.satuan,
+        unitType: ServiceUnitType.pcs,
+        price: 20000,
+        estimatedHours: 48,
+        description: 'Cuci higienis selimut tebal per potong.',
+        createdAt: now,
+        updatedAt: now,
+      ),
+      ServiceModel(
+        id: uuid.v4(),
+        outletId: defaultOutletId,
+        name: 'Bed Cover',
+        category: ServiceCategory.satuan,
+        unitType: ServiceUnitType.pcs,
+        price: 30000,
+        estimatedHours: 48,
+        description: 'Cuci mendalam bed cover lengkap kemasan vakum/plastik.',
+        createdAt: now,
+        updatedAt: now,
+      ),
+      ServiceModel(
+        id: uuid.v4(),
+        outletId: defaultOutletId,
+        name: 'Karpet',
+        category: ServiceCategory.khusus,
+        unitType: ServiceUnitType.pcs,
+        price: 45000,
+        estimatedHours: 72,
+        description: 'Pencucian karpet rumah tangga per lembar.',
+        createdAt: now,
+        updatedAt: now,
+      ),
+      ServiceModel(
+        id: uuid.v4(),
+        outletId: defaultOutletId,
+        name: 'Sepatu',
+        category: ServiceCategory.khusus,
+        unitType: ServiceUnitType.pcs,
+        price: 25000,
+        estimatedHours: 48,
+        description: 'Deep cleaning sepatu per pasang.',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    ];
+
+    for (final service in defaultServices) {
+      await db.insert(
+        DatabaseTables.services,
+        service.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+
+    // 4. Pengaturan Operasional Awal
+    final initialSettings = <String, String>{
+      'business_name': 'LaundryKita Utama',
+      'business_address': 'Jl. Contoh Usaha No. 1',
+      'business_phone': '081200000000',
+      'receipt_footer':
+          'Terima kasih telah mempercayakan pakaian Anda kepada kami. Barang yang tidak diambil >30 hari di luar tanggung jawab kami.',
+      'device_code': AppConstants.defaultDeviceCode,
+      'multi_device_order_code': 'false',
+      'strict_status_transition': 'false',
+      'api_base_url': '',
+      'last_synced_at': '',
+      'last_backup_at': '',
+      'require_pin_change_hint': 'true',
+    };
+
+    for (final entry in initialSettings.entries) {
+      final setting = SettingModel(
+        id: uuid.v4(),
+        outletId: defaultOutletId,
+        settingKey: entry.key,
+        settingValue: entry.value,
+        createdAt: now,
+        updatedAt: now,
+      );
+      await db.insert(
+        DatabaseTables.settings,
+        setting.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+  }
+}

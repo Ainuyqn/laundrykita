@@ -1,0 +1,79 @@
+# =====================================================================
+# LaundryKita Monorepo (.gitignore) — Flutter (Mobile & Web) + Laravel
+# =====================================================================
+
+# 1. Environment, Secrets, Keys & Credentials (WAJIB DIKECUALIKAN)
+.env
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.mysql.example
+**/key.properties
+**/*.keystore
+**/*.jks
+**/auth.json
+laundryflow_backend/storage/*.key
+
+# 2. Local Runtime Databases (SQLite)
+**/*.sqlite
+**/*.sqlite3
+**/*.db
+**/*.db-journal
+**/*.db-wal
+**/*.db-shm
+
+# 3. Dependencies & Package Managers
+**/vendor/
+**/node_modules/
+**/.dart_tool/
+**/.pub-cache/
+**/.pub/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+
+# 4. Build Outputs, Release Binaries & Archives
+release/
+*.zip
+**/*.apk
+**/*.aab
+laundryflow_mobile/build/
+laundryflow_mobile/coverage/
+laundryflow_mobile/.widget_preview/
+laundryflow_mobile/app.*.symbols
+laundryflow_mobile/app.*.map.json
+laundryflow_mobile/android/.gradle/
+laundryflow_mobile/android/.cxx/
+laundryflow_mobile/android/captures/
+laundryflow_mobile/android/local.properties
+laundryflow_mobile/android/gradlew
+laundryflow_mobile/android/gradlew.bat
+laundryflow_mobile/android/gradle/wrapper/gradle-wrapper.jar
+laundryflow_mobile/android/app/debug/
+laundryflow_mobile/android/app/profile/
+laundryflow_mobile/android/app/release/
+
+# 5. Laravel Runtime Cache, Logs & Compiled Assets
+laundryflow_backend/public/build/
+laundryflow_backend/public/hot
+laundryflow_backend/public/storage
+laundryflow_backend/storage/pail/
+laundryflow_backend/storage/logs/*.log
+**/.phpunit.cache/
+**/.phpunit.result.cache
+.phpactor.json
+
+# 6. Editor, IDE & OS Temporary Files
+.idea/
+**/.idea/
+.vscode/
+**/.vscode/
+.fleet/
+.nova/
+.zed/
+*.iml
+*.ipr
+*.iws
+*.log
+*.swp
+.DS_Store
+Thumbs.db
