@@ -97,7 +97,7 @@ class BackupControllerNotifier extends AsyncNotifier<String?> {
     ref.invalidate(comprehensiveReportProvider);
     ref.invalidate(businessReceiptProfileProvider);
     ref.invalidate(activeSessionProvider);
-    ref.invalidate(outletStaffUsersProvider);
+    ref.invalidate(ownerSystemControlProvider);
   }
 }
 

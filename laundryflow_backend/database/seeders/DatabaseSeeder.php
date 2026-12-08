@@ -17,7 +17,7 @@ class DatabaseSeeder extends Seeder
 
     public function run(): void
     {
-        // 1. Outlet Utama (selaras dengan defaultOutletId di aplikasi mobile)
+        // 1. Outlet Utama
         $outlet = Outlet::firstOrCreate(
             ['id' => self::DEFAULT_OUTLET_ID],
             [
@@ -29,55 +29,26 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        // 2. Empat Akun Role Standar (Password ter-hash bcrypt aman)
-        User::firstOrCreate(
-            ['email' => 'owner@laundrykita.id'],
-            [
-                'id' => self::DEFAULT_OWNER_ID,
-                'outlet_id' => $outlet->id,
-                'name' => 'Pemilik Usaha (Owner)',
-                'phone' => '081200000001',
-                'password' => Hash::make('OwnerPass123!'),
-                'role' => User::ROLE_OWNER,
-                'is_active' => true,
-            ]
-        );
+        // 2. Sistem OWNER ONLY: Tidak pernah menyimpan password default di source code!
+        // Akun Owner hanya dibuat saat seeding apabila variabel environment OWNER_INITIAL_PASSWORD disetel secara eksplisit,
+        // atau melalui endpoint aktivasi satu-kali (/api/v1/auth/setup-owner).
+        $envOwnerEmail = env('OWNER_INITIAL_EMAIL');
+        $envOwnerPassword = env('OWNER_INITIAL_PASSWORD');
 
-        User::firstOrCreate(
-            ['email' => 'admin@laundrykita.id'],
-            [
-                'outlet_id' => $outlet->id,
-                'name' => 'Admin Operasional',
-                'phone' => '081200000002',
-                'password' => Hash::make('AdminPass123!'),
-                'role' => User::ROLE_ADMIN,
-                'is_active' => true,
-            ]
-        );
-
-        User::firstOrCreate(
-            ['email' => 'kasir@laundrykita.id'],
-            [
-                'outlet_id' => $outlet->id,
-                'name' => 'Kasir Outlet',
-                'phone' => '081200000003',
-                'password' => Hash::make('KasirPass123!'),
-                'role' => User::ROLE_KASIR,
-                'is_active' => true,
-            ]
-        );
-
-        User::firstOrCreate(
-            ['email' => 'operator@laundrykita.id'],
-            [
-                'outlet_id' => $outlet->id,
-                'name' => 'Operator Workshop',
-                'phone' => '081200000004',
-                'password' => Hash::make('OperatorPass123!'),
-                'role' => User::ROLE_OPERATOR,
-                'is_active' => true,
-            ]
-        );
+        if (is_string($envOwnerEmail) && $envOwnerEmail !== '' && is_string($envOwnerPassword) && strlen($envOwnerPassword) >= 8) {
+            if (! User::withTrashed()->exists()) {
+                User::create([
+                    'id' => self::DEFAULT_OWNER_ID,
+                    'outlet_id' => $outlet->id,
+                    'name' => env('OWNER_INITIAL_NAME', 'Pemilik Utama (Owner)'),
+                    'email' => strtolower(trim($envOwnerEmail)),
+                    'phone' => '081200000001',
+                    'password' => Hash::make($envOwnerPassword),
+                    'role' => User::ROLE_OWNER,
+                    'is_active' => true,
+                ]);
+            }
+        }
 
         // 3. Katalog 11 Layanan Standar
         $services = [

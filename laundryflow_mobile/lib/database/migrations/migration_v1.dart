@@ -279,6 +279,18 @@ class MigrationV1 {
       )
     ''');
 
+    // 14. security_audit_logs (Catatan Audit Keamanan & Aktivitas Owner-Only)
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ${DatabaseTables.securityAuditLogs} (
+        id TEXT PRIMARY KEY,
+        event_type TEXT NOT NULL,
+        severity TEXT NOT NULL,
+        description TEXT NOT NULL,
+        actor_email TEXT,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
     // Pembuatan Indeks Performa Query & Sinkronisasi
     final indexStatements = <String>[
       'CREATE INDEX idx_customers_outlet_name ON ${DatabaseTables.customers}(outlet_id, name)',

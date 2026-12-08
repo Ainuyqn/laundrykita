@@ -8,7 +8,7 @@ import '../repositories/auth_repository.dart';
 import '../services/api_client_service.dart';
 import 'database_provider.dart';
 
-/// Konteks sesi aktif di aplikasi (Outlet aktif & Pengguna aktif).
+/// Konteks sesi aktif khusus Pemilik Utama (Owner Only).
 class ActiveSessionContext {
   const ActiveSessionContext({
     required this.outlet,
@@ -21,8 +21,7 @@ class ActiveSessionContext {
   final bool hasRemoteToken;
 }
 
-/// Provider SecureCredentialStore (menggunakan Android Keystore di produksi,
-/// dan dapat di-override dengan `InMemorySecureCredentialStore` pada pengujian).
+/// Provider SecureCredentialStore (Android Keystore di produksi, InMemory di pengujian).
 final secureCredentialStoreProvider = Provider<SecureCredentialStore>((ref) {
   return const FlutterSecureCredentialStore();
 });
@@ -34,7 +33,7 @@ final apiClientServiceProvider = Provider<ApiClientService>((ref) {
   return ApiClientService(dbHelper: dbHelper, credentialStore: store);
 });
 
-/// Provider `AuthRepository`.
+/// Provider `AuthRepository` (Owner-Only Vault & Security Audit).
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return AuthRepository(
     dbHelper: ref.watch(databaseHelperProvider),
@@ -43,11 +42,21 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
   );
 });
 
-/// Menentukan apakah gerbang Login wajib dilewati (aktif penuh di `main.dart` produksi,
-/// dan opsional di widget test modul spesifik).
+/// Menentukan apakah gerbang Login Owner wajib dilewati (aktif penuh di `main.dart` produksi).
 final requireLoginGateProvider = Provider<bool>((ref) => false);
 
-/// State sesi autentikasi saat gerbang login aktif.
+/// Memeriksa apakah akun tunggal Pemilik Utama (Owner) telah diinisialisasi.
+final ownerSetupCompletedProvider = FutureProvider<bool>((ref) async {
+  return ref.watch(authRepositoryProvider).isOwnerSetupCompleted();
+});
+
+/// Data lengkap untuk halaman Pusat Kendali Sistem Owner.
+final ownerSystemControlProvider =
+    FutureProvider<OwnerSystemControlBundle>((ref) async {
+  return ref.watch(authRepositoryProvider).loadOwnerSystemControlBundle();
+});
+
+/// State sesi autentikasi Owner saat gerbang login aktif.
 final authGateSessionProvider =
     AsyncNotifierProvider<AuthGateSessionNotifier, AuthenticatedSession?>(
       AuthGateSessionNotifier.new,
@@ -59,6 +68,27 @@ class AuthGateSessionNotifier extends AsyncNotifier<AuthenticatedSession?> {
     return ref.watch(authRepositoryProvider).restoreSession();
   }
 
+  Future<AuthenticatedSession> setupInitialOwner({
+    required String name,
+    required String email,
+    String? phone,
+    required String password,
+    String? businessName,
+  }) async {
+    final session = await ref.read(authRepositoryProvider).setupInitialOwner(
+          name: name,
+          email: email,
+          phone: phone,
+          password: password,
+          businessName: businessName,
+        );
+    state = AsyncData(session);
+    ref.invalidate(ownerSetupCompletedProvider);
+    ref.invalidate(activeSessionProvider);
+    ref.invalidate(ownerSystemControlProvider);
+    return session;
+  }
+
   Future<AuthenticatedSession> login({
     required String email,
     required String password,
@@ -67,15 +97,19 @@ class AuthGateSessionNotifier extends AsyncNotifier<AuthenticatedSession?> {
         .read(authRepositoryProvider)
         .login(email: email, password: password);
     state = AsyncData(session);
+    ref.invalidate(ownerSetupCompletedProvider);
     ref.invalidate(activeSessionProvider);
-    ref.invalidate(initialPinHintProvider);
+    ref.invalidate(ownerSystemControlProvider);
     return session;
   }
 
-  Future<void> logout() async {
-    await ref.read(authRepositoryProvider).logout();
+  Future<void> logout({bool revokeAllServerSessions = false}) async {
+    await ref
+        .read(authRepositoryProvider)
+        .logout(revokeAllServerSessions: revokeAllServerSessions);
     state = const AsyncData(null);
     ref.invalidate(activeSessionProvider);
+    ref.invalidate(ownerSystemControlProvider);
   }
 
   Future<void> refreshSession() async {
@@ -85,25 +119,12 @@ class AuthGateSessionNotifier extends AsyncNotifier<AuthenticatedSession?> {
   }
 }
 
-/// Petunjuk PIN awal instalasi offline pertama (otomatis nonaktif setelah password diubah).
-final initialPinHintProvider = FutureProvider<bool>((ref) async {
-  return ref.watch(authRepositoryProvider).shouldShowInitialPinHint();
-});
-
 /// URL Server API Laravel yang saat ini dikonfigurasi.
 final configuredApiBaseUrlProvider = FutureProvider<String>((ref) async {
   return ref.watch(apiClientServiceProvider).getConfiguredBaseUrl();
 });
 
-/// Daftar seluruh akun pengguna pada outlet aktif (untuk manajemen staf oleh Owner).
-final outletStaffUsersProvider = FutureProvider<List<UserModel>>((ref) async {
-  final session = await ref.watch(activeSessionProvider.future);
-  return ref.watch(authRepositoryProvider).getOutletUsers(session.outlet.id);
-});
-
-/// Memuat konteks pengguna & outlet aktif:
-/// memprioritaskan sesi yang sedang login di `authGateSessionProvider`, dengan fallback
-/// ke pengguna lokal aktif di SQLite.
+/// Memuat konteks Pemilik Utama (Owner) & Outlet aktif.
 final activeSessionProvider = FutureProvider<ActiveSessionContext>((ref) async {
   final gateSessionAsync = ref.watch(authGateSessionProvider);
   final gateSession = gateSessionAsync.maybeWhen(
@@ -130,7 +151,8 @@ final activeSessionProvider = FutureProvider<ActiveSessionContext>((ref) async {
 
   final userRows = await db.query(
     DatabaseTables.users,
-    where: 'deleted_at IS NULL AND is_active = 1',
+    where: 'role = ? AND deleted_at IS NULL',
+    whereArgs: [UserRole.owner.dbValue],
     orderBy: 'created_at ASC',
     limit: 1,
   );
@@ -151,7 +173,7 @@ final activeSessionProvider = FutureProvider<ActiveSessionContext>((ref) async {
       : UserModel(
           id: InitialLocalSeeder.defaultOwnerUserId,
           outletId: outlet.id,
-          name: 'Pemilik Usaha (Owner)',
+          name: 'Pemilik Utama (Owner)',
           email: 'owner@laundrykita.local',
           passwordHash: '',
           role: UserRole.owner,

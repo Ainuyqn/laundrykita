@@ -356,6 +356,47 @@ class _LaundryKitaDrawer extends ConsumerWidget {
                 ],
               ),
             ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: colorScheme.outlineVariant),
+                ),
+              ),
+              child: ListTile(
+                dense: true,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                leading: Icon(Icons.logout_rounded, color: colorScheme.error),
+                title: Text(
+                  'Logout Owner',
+                  style: TextStyle(
+                    color: colorScheme.error,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                onTap: () async {
+                  if (closeOnSelect) {
+                    Navigator.of(context).pop();
+                  }
+                  final confirmed = await AppConfirmDialog.show(
+                    context,
+                    title: 'Keluar dari Dashboard Owner?',
+                    message:
+                        'Sesi aktif akan ditutup dan seluruh halaman aplikasi dikunci kembali.',
+                    confirmLabel: 'Logout',
+                    isDestructive: true,
+                  );
+                  if (!confirmed || !context.mounted) return;
+                  await ref.read(authGateSessionProvider.notifier).logout();
+                  if (context.mounted &&
+                      ref.read(requireLoginGateProvider)) {
+                    context.go(AppRoutes.login);
+                  }
+                },
+              ),
+            ),
           ],
         ),
       ),

@@ -1,0 +1,3 @@
+# Pastikan Git hooks selalu menggunakan LF agar /bin/sh di Windows tidak pernah gagal karena CRLF
+.githooks/* text eol=lf
+*.sh text eol=lf

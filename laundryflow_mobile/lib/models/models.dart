@@ -7,6 +7,7 @@ export 'outlet_model.dart';
 export 'payment_model.dart';
 export 'receipt_config_model.dart';
 export 'report_models.dart';
+export 'security_audit_model.dart';
 export 'service_model.dart';
 export 'setting_model.dart';
 export 'sync_models.dart';

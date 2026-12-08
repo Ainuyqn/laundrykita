@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureOwnerOnly;
 use App\Http\Middleware\EnsureUserRole;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
@@ -17,7 +18,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Mengaktifkan proteksi CSRF & Cookie Session Sanctum untuk request SPA Web
+        $middleware->statefulApi();
+
         $middleware->alias([
+            'owner.only' => EnsureOwnerOnly::class,
             'role' => EnsureUserRole::class,
         ]);
     })
@@ -36,7 +41,7 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($request->is('api/*')) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Autentikasi diperlukan. Silakan login kembali.',
+                    'message' => 'Autentikasi Owner diperlukan. Silakan login kembali.',
                 ], 401);
             }
         });

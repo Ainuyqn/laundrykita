@@ -44,7 +44,7 @@ void main() {
     expect(tableNames.contains(DatabaseTables.orderSequences), isTrue);
   });
 
-  test('Seeder awal menyiapkan outlet, owner ter-hash aman, 11 layanan, dan settings', () async {
+  test('Seeder awal menyiapkan outlet, slot tunggal Owner tanpa password default, 11 layanan, dan settings', () async {
     final db = await dbHelper.database;
     final summary = await dbHelper.getHealthSummary();
 
@@ -60,17 +60,21 @@ void main() {
 
     final owner = UserModel.fromMap(userRows.first);
     expect(owner.role, equals(UserRole.owner));
-    expect(owner.passwordHash, isNot(equals(InitialLocalSeeder.initialBootstrapPin)));
-    expect(owner.passwordHash.startsWith('sha256\$'), isTrue);
     expect(
-      PasswordHasher.verifyPassword(
-        InitialLocalSeeder.initialBootstrapPin,
-        owner.passwordHash,
-      ),
+      owner.passwordHash,
+      equals(InitialLocalSeeder.uninitializedPasswordMarker),
+    );
+    // Sebelum aktivasi satu-kali, password apa pun wajib ditolak!
+    expect(PasswordHasher.verifyPassword('123456', owner.passwordHash), isFalse);
+
+    final strongHash = PasswordHasher.hashPassword('StrongOwner#2026');
+    expect(strongHash.startsWith('sha256\$'), isTrue);
+    expect(
+      PasswordHasher.verifyPassword('StrongOwner#2026', strongHash),
       isTrue,
     );
     expect(
-      PasswordHasher.verifyPassword('salah-pin', owner.passwordHash),
+      PasswordHasher.verifyPassword('salah-pin', strongHash),
       isFalse,
     );
   });

@@ -37,6 +37,7 @@ class AppRoutes {
   static const String reports = '/reports';
   static const String settings = '/settings';
   static const String profile = '/profile';
+  static const String ownerControl = '/owner-control';
 
   static const List<AppMenuDestination> allMenus = [
     // 1. Dashboard
@@ -134,14 +135,23 @@ class AppRoutes {
       icon: Icons.settings_outlined,
       selectedIcon: Icons.settings_rounded,
     ),
-    // 11. Profil Pengguna
+    // 11. Profil Pengguna (Owner)
     AppMenuDestination(
       path: profile,
-      title: 'Profil Pengguna',
+      title: 'Profil Owner',
       shortLabel: 'Profil',
       section: 'Sistem & Akun',
       icon: Icons.person_outline_rounded,
       selectedIcon: Icons.person_rounded,
+    ),
+    // 12. Pusat Kendali Owner (Database, File, Konfigurasi, Monitoring, Keamanan)
+    AppMenuDestination(
+      path: ownerControl,
+      title: 'Pusat Kendali Owner',
+      shortLabel: 'Kendali',
+      section: 'Sistem & Akun',
+      icon: Icons.admin_panel_settings_outlined,
+      selectedIcon: Icons.admin_panel_settings_rounded,
     ),
   ];
 

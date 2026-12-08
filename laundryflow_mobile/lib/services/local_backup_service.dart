@@ -123,6 +123,7 @@ class LocalBackupService {
     DatabaseTables.syncLogs,
     DatabaseTables.syncQueue,
     DatabaseTables.orderSequences,
+    DatabaseTables.securityAuditLogs,
   ];
 
   /// Mengambil ringkasan waktu backup/restore terakhir beserta daftar berkas cadangan lokal.

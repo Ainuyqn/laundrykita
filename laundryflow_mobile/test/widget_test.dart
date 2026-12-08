@@ -79,9 +79,6 @@ void main() {
             databaseHelperProvider.overrideWithValue(testDbHelper),
             databaseHealthProvider.overrideWith((ref) async => liveSummary),
             activeSessionProvider.overrideWith((ref) async => liveSession),
-            outletStaffUsersProvider.overrideWith(
-              (ref) async => [liveSession.user],
-            ),
             servicesListProvider.overrideWith(
               (ref) async => liveServices,
             ),
@@ -102,9 +99,16 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // 1. Verifikasi Dashboard Fase 5 menampilkan metrik nyata & grafik fl_chart
+      // 1. Verifikasi Dashboard Fase 5 menampilkan Pusat Kendali Owner, metrik nyata & grafik fl_chart
       expect(find.text('LaundryKita Utama'), findsOneWidget);
       expect(find.textContaining('Mode Offline'), findsOneWidget);
+      expect(find.text('Pusat Kendali Sistem Owner'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Tagihan Belum Lunas'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Ringkasan Keuangan Hari Ini'), findsOneWidget);
       expect(find.text('Transaksi Hari Ini'), findsOneWidget);
       expect(find.text('Tagihan Belum Lunas'), findsOneWidget);
@@ -139,23 +143,24 @@ void main() {
       );
       expect(find.text('Cuci Reguler'), findsOneWidget);
 
-      // 4. Buka NavigationDrawer dan navigasi ke "Profil Pengguna"
+      // 4. Buka NavigationDrawer dan navigasi ke "Profil Owner"
       await tester.tap(find.byTooltip('Buka Menu Navigasi'));
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
-        find.text('Profil Pengguna'),
+        find.text('Profil Owner'),
         150,
         scrollable: find.descendant(
           of: find.byType(Drawer),
           matching: find.byType(Scrollable),
         ),
       );
-      await tester.tap(find.text('Profil Pengguna'));
+      await tester.tap(find.text('Profil Owner'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Pemilik Usaha (Owner)'), findsAtLeastNWidgets(1));
+      expect(find.text('Pemilik Utama (Owner)'), findsAtLeastNWidgets(1));
       expect(find.text('Role: Owner'), findsOneWidget);
+      expect(find.text('Akses Tunggal Owner-Only'), findsOneWidget);
 
       // 5. Verifikasi tombol Ubah Mode Tema pada AppBar berfungsi
       await tester.tap(find.byTooltip('Ubah Mode Tema'));

@@ -59,6 +59,56 @@ class DashboardScreen extends ConsumerWidget {
                 onNewOrder: () => context.go(AppRoutes.transactions),
                 onOpenSyncSettings: () => context.go(AppRoutes.settings),
               ),
+              const SizedBox(height: AppSpacing.lg),
+
+              // Pintasan Cepat Pusat Kendali Sistem Khusus Owner
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SectionHeader(
+                        title: 'Pusat Kendali Sistem Owner',
+                        subtitle:
+                            'Akses cepat manajemen database, file, konfigurasi, monitoring & keamanan',
+                        actionLabel: 'Buka Semua',
+                        onAction: () => context.go(AppRoutes.ownerControl),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.xs,
+                        children: [
+                          ActionChip(
+                            avatar: const Icon(Icons.storage_rounded, size: 16),
+                            label: const Text('Database & File'),
+                            onPressed: () => context.go(AppRoutes.ownerControl),
+                          ),
+                          ActionChip(
+                            avatar: const Icon(
+                              Icons.monitor_heart_outlined,
+                              size: 16,
+                            ),
+                            label: const Text('Monitoring & Riwayat'),
+                            onPressed: () => context.go(AppRoutes.ownerControl),
+                          ),
+                          ActionChip(
+                            avatar: const Icon(Icons.security_rounded, size: 16),
+                            label: const Text('Keamanan Owner'),
+                            onPressed: () => context.go(AppRoutes.ownerControl),
+                          ),
+                          ActionChip(
+                            avatar: const Icon(Icons.backup_outlined, size: 16),
+                            label: const Text('Backup & Restore'),
+                            onPressed: () => context.go(AppRoutes.settings),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               const SizedBox(height: AppSpacing.xl),
 
               // 2. Ringkasan Keuangan & Transaksi Hari Ini + Tagihan Belum Lunas

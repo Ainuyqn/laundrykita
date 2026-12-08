@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\Customer;
+use App\Models\Outlet;
 use App\Models\Service;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -20,47 +22,138 @@ class LaundryFlowApiTest extends TestCase
         $this->seed(DatabaseSeeder::class);
     }
 
-    public function test_health_and_sanctum_login_and_rbac_protection(): void
+    private function createTestOwner(): User
+    {
+        $outlet = Outlet::firstOrFail();
+
+        return User::create([
+            'id' => DatabaseSeeder::DEFAULT_OWNER_ID,
+            'outlet_id' => $outlet->id,
+            'name' => 'Pemilik Utama Test',
+            'email' => 'owner@laundrykita.id',
+            'password' => Hash::make('StrongVault#2026'),
+            'role' => User::ROLE_OWNER,
+            'is_active' => true,
+        ]);
+    }
+
+    public function test_one_time_owner_setup_locks_further_registration_and_blocks_non_owner(): void
     {
         $this->getJson('/api/v1/health')
             ->assertOk()
             ->assertJsonPath('success', true);
 
-        // Login sebagai Owner
-        $loginRes = $this->postJson('/api/v1/auth/login', [
-            'email' => 'owner@laundrykita.id',
-            'password' => 'OwnerPass123!',
-            'device_name' => 'pixel-test',
-        ])->assertOk();
+        // 1. Sebelum setup: owner_initialized = false
+        $this->getJson('/api/v1/auth/owner-status')
+            ->assertOk()
+            ->assertJsonPath('data.owner_only_mode', true)
+            ->assertJsonPath('data.owner_initialized', false)
+            ->assertJsonPath('data.public_registration_enabled', false);
 
-        $ownerToken = $loginRes->json('data.token');
+        // 2. Endpoint tanpa token wajib ditolak 401
+        $this->getJson('/api/v1/reports/summary')->assertStatus(401);
+        $this->getJson('/api/v1/system/overview')->assertStatus(401);
+
+        // 3. Setup Owner pertama kali dengan password kuat berhasil (201)
+        $setupRes = $this->postJson('/api/v1/auth/setup-owner', [
+            'name' => 'Mohamad Owner',
+            'email' => 'owner@laundrykita.id',
+            'password' => 'StrongVault#2026',
+            'business_name' => 'LaundryKita Pusat',
+        ])->assertCreated();
+
+        $ownerToken = $setupRes->json('data.token');
         $this->assertNotEmpty($ownerToken);
 
-        // Login sebagai Operator -> tidak boleh akses laporan keuangan (403)
-        $opLogin = $this->postJson('/api/v1/auth/login', [
-            'email' => 'operator@laundrykita.id',
-            'password' => 'OperatorPass123!',
-        ])->assertOk();
-        $opToken = $opLogin->json('data.token');
+        // 4. Percobaan pendaftaran akun kedua WAJIB DITOLAK PERMANEN (403)
+        $this->postJson('/api/v1/auth/setup-owner', [
+            'name' => 'Penyusup Kedua',
+            'email' => 'intruder@laundrykita.id',
+            'password' => 'Intruder#2026',
+        ])->assertStatus(403);
 
-        $this->withToken($opToken)
-            ->getJson('/api/v1/reports/summary')
+        // Endpoint tambah user publik/staf tidak boleh ada (404)
+        $this->withToken($ownerToken)
+            ->postJson('/api/v1/users', ['email' => 'staff@laundrykita.id'])
+            ->assertStatus(404);
+
+        // 5. Jika ada row non-owner di tabel, middleware EnsureOwnerOnly wajib memblokir (403)
+        $legacyNonOwner = User::create([
+            'outlet_id' => Outlet::firstOrFail()->id,
+            'name' => 'Legacy Non Owner',
+            'email' => 'legacy@laundrykita.id',
+            'password' => Hash::make('Legacy#2026'),
+            'role' => 'operator',
+            'is_active' => true,
+        ]);
+        $legacyToken = $legacyNonOwner->createToken('legacy')->plainTextToken;
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($legacyToken)
+            ->getJson('/api/v1/customers')
             ->assertStatus(403);
 
-        // Bersihkan cache guard antar simulasi request berbeda dalam satu metode test
+        // 6. Owner memiliki akses penuh ke seluruh endpoint & pusat kendali sistem
         $this->app['auth']->forgetGuards();
-
         $this->withToken($ownerToken)
-            ->getJson('/api/v1/reports/summary')
+            ->getJson('/api/v1/system/overview')
+            ->assertOk()
+            ->assertJsonPath('data.security_mode', 'OWNER_ONLY');
+    }
+
+    public function test_login_rate_limiting_password_rotation_and_token_invalidation(): void
+    {
+        $this->createTestOwner();
+
+        // 1. 5x percobaan password salah -> 401, percobaan ke-6 -> 429 Too Many Requests
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson('/api/v1/auth/login', [
+                'email' => 'owner@laundrykita.id',
+                'password' => 'WrongPass123!',
+            ])->assertStatus(401);
+        }
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'owner@laundrykita.id',
+            'password' => 'WrongPass123!',
+        ])->assertStatus(429);
+
+        // 2. Login dari IP berbeda / setelah reset berhasil & rotasi password mencabut token lama
+        $owner = User::where('email', 'owner@laundrykita.id')->firstOrFail();
+        $oldToken = $owner->createToken('old-device')->plainTextToken;
+
+        $rotateRes = $this->withToken($oldToken)
+            ->putJson('/api/v1/auth/password', [
+                'current_password' => 'StrongVault#2026',
+                'new_password' => 'NewUltraVault#2027',
+            ])->assertOk();
+
+        $newToken = $rotateRes->json('data.token');
+        $this->assertNotEmpty($newToken);
+
+        // Token lama harus sudah tidak berlaku (401)
+        $this->app['auth']->forgetGuards();
+        $this->withToken($oldToken)
+            ->getJson('/api/v1/auth/me')
+            ->assertStatus(401);
+
+        // Token baru aktif, dan logout mencabutnya
+        $this->app['auth']->forgetGuards();
+        $this->withToken($newToken)
+            ->postJson('/api/v1/auth/logout')
             ->assertOk();
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($newToken)
+            ->getJson('/api/v1/auth/me')
+            ->assertStatus(401);
     }
 
     public function test_end_to_end_customer_order_status_payment_expense_and_report_api(): void
     {
-        $owner = User::where('email', 'owner@laundrykita.id')->firstOrFail();
-        $cuciReguler = Service::where('name', 'Cuci Reguler')->firstOrFail(); // Rp7.000/kg
+        $owner = $this->createTestOwner();
+        $cuciReguler = Service::where('name', 'Cuci Reguler')->firstOrFail();
 
-        // 1. Tambah pelanggan
         $custRes = $this->actingAs($owner, 'sanctum')
             ->postJson('/api/v1/customers', [
                 'name' => 'Bapak Hendra',
@@ -69,7 +162,6 @@ class LaundryFlowApiTest extends TestCase
             ])->assertCreated();
         $customerId = $custRes->json('data.id');
 
-        // 2. Buat transaksi: (5 kg x 7.000) + 10.000 - 5.000 = Rp40.000, DP Rp15.000 -> Sisa Rp25.000
         $orderRes = $this->actingAs($owner, 'sanctum')
             ->postJson('/api/v1/orders', [
                 'customer_id' => $customerId,
@@ -88,7 +180,6 @@ class LaundryFlowApiTest extends TestCase
         $this->assertEquals(25000, $orderRes->json('data.remaining_amount'));
         $this->assertEquals('partial', $orderRes->json('data.payment_status'));
 
-        // 3. Ubah status pengerjaan ke Proses Pencucian (status pembayaran tetap partial!)
         $this->actingAs($owner, 'sanctum')
             ->patchJson("/api/v1/orders/{$orderId}/status", [
                 'new_status' => 'washing',
@@ -97,18 +188,16 @@ class LaundryFlowApiTest extends TestCase
             ->assertJsonPath('data.laundry_status', 'washing')
             ->assertJsonPath('data.payment_status', 'partial');
 
-        // 4. Edit catatan & diskon order -> riwayat pembayaran DP Rp15.000 TIDAK TERHAPUS!
         $this->actingAs($owner, 'sanctum')
             ->putJson("/api/v1/orders/{$orderId}", [
                 'additional_fee' => 10000,
-                'discount_amount' => 10000, // Total baru Rp35.000, Sisa Rp20.000
+                'discount_amount' => 10000,
                 'notes' => 'Diskon member',
             ])->assertOk()
             ->assertJsonPath('data.total_amount', 35000)
             ->assertJsonPath('data.paid_amount', 15000)
             ->assertJsonPath('data.remaining_amount', 20000);
 
-        // 5. Pelunasan Tunai Rp50.000 -> tercatat Rp20.000, kembalian Rp30.000, status paid
         $this->actingAs($owner, 'sanctum')
             ->postJson('/api/v1/payments', [
                 'order_id' => $orderId,
@@ -119,7 +208,6 @@ class LaundryFlowApiTest extends TestCase
             ->assertJsonPath('data.order.payment_status', 'paid')
             ->assertJsonPath('data.order.remaining_amount', 0);
 
-        // 6. Catat pengeluaran Rp12.000 & cek Laporan
         $this->actingAs($owner, 'sanctum')
             ->postJson('/api/v1/expenses', [
                 'title' => 'Pewangi Laundry 1L',
@@ -137,7 +225,7 @@ class LaundryFlowApiTest extends TestCase
 
     public function test_idempotent_offline_sync_push_and_delta_pull(): void
     {
-        $owner = User::where('email', 'owner@laundrykita.id')->firstOrFail();
+        $owner = $this->createTestOwner();
         $cuciExpress = Service::where('name', 'Cuci Express')->firstOrFail();
 
         $custUuid = (string) Str::uuid();
@@ -173,7 +261,7 @@ class LaundryFlowApiTest extends TestCase
                         'customer_id' => $custUuid,
                         'customer_name_snapshot' => 'Pelanggan Offline',
                         'customer_phone_snapshot' => '081900001122',
-                        'created_by_name' => 'Kasir Offline',
+                        'created_by_name' => 'Owner',
                         'transaction_date' => now()->toIso8601String(),
                         'estimated_completion_at' => now()->addHours(6)->toIso8601String(),
                         'laundry_status' => 'received',
@@ -212,20 +300,18 @@ class LaundryFlowApiTest extends TestCase
                         'payment_method' => 'cash',
                         'payment_type' => 'full',
                         'payment_date' => now()->toIso8601String(),
-                        'received_by_name' => 'Kasir Offline',
+                        'received_by_name' => 'Owner',
                     ],
                 ],
             ],
         ];
 
-        // Push pertama -> semua status 'synced'
         $this->actingAs($owner, 'sanctum')
             ->postJson('/api/v1/sync/push', $batchPayload)
             ->assertOk()
             ->assertJsonPath('data.results.0.status', 'synced')
             ->assertJsonPath('data.results.3.status', 'synced');
 
-        // Push ulang dengan idempotency_key yang sama (simulasi retry jaringan) -> tidak menggandakan data!
         $this->actingAs($owner, 'sanctum')
             ->postJson('/api/v1/sync/push', $batchPayload)
             ->assertOk()
@@ -234,7 +320,6 @@ class LaundryFlowApiTest extends TestCase
 
         $this->assertEquals(1, Customer::where('id', $custUuid)->count());
 
-        // Delta Pull mengambil data yang telah tersinkron
         $pullRes = $this->actingAs($owner, 'sanctum')
             ->getJson('/api/v1/sync/pull')
             ->assertOk();

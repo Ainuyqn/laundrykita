@@ -1,0 +1,19 @@
+#!/bin/sh
+# Git Pre-Commit Security Gate — LaundryKita (Owner-Only Monorepo)
+# Mencegah commit file .env, secret/token, binary APK/ZIP, dan database SQLite lokal.
+
+STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACM)
+if [ -z "$STAGED_FILES" ]; then
+  exit 0
+fi
+
+for FILE in $STAGED_FILES; do
+  case "$FILE" in
+    .env|*/.env|*.apk|*.aab|*.zip|*.jks|*.keystore|*.sqlite|*.sqlite3|*.db|*local.properties|*key.properties|vendor/*|*/vendor/*|node_modules/*|*/node_modules/*)
+      echo "[GIT SECURITY BLOCK] File terlarang terdeteksi di staging: $FILE"
+      exit 1
+      ;;
+  esac
+done
+
+exit 0

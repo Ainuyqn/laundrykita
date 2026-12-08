@@ -1,0 +1,14 @@
+#!/bin/sh
+# Git Pre-Push Safety Gate — LaundryKita
+# Memastikan push hanya mengarah ke repository resmi https://github.com/Ainuyqn/laundrykita.git
+
+REMOTE_NAME="$1"
+REMOTE_URL="$2"
+EXPECTED_URL="https://github.com/Ainuyqn/laundrykita.git"
+
+if [ "$REMOTE_URL" != "$EXPECTED_URL" ]; then
+  echo "[GIT SAFETY BLOCK] Push ditolak! Remote URL ($REMOTE_URL) bukan $EXPECTED_URL."
+  exit 1
+fi
+
+exit 0

@@ -108,6 +108,83 @@ class DatabaseHelper {
               );
             });
           }
+          if (oldVersion < 3) {
+            await db.transaction((txn) async {
+              await txn.execute('''
+                CREATE TABLE IF NOT EXISTS ${DatabaseTables.securityAuditLogs} (
+                  id TEXT PRIMARY KEY,
+                  event_type TEXT NOT NULL,
+                  severity TEXT NOT NULL,
+                  description TEXT NOT NULL,
+                  actor_email TEXT,
+                  created_at TEXT NOT NULL
+                )
+              ''');
+
+              // Sistem OWNER ONLY: hapus akun non-owner peninggalan versi lama jika ada
+              await txn.delete(
+                DatabaseTables.users,
+                where: 'role != ?',
+                whereArgs: ['owner'],
+              );
+
+              // Periksa apakah akun Owner masih memakai PIN awal lama (require_pin_change_hint == 'true')
+              final hintRows = await txn.query(
+                DatabaseTables.settings,
+                columns: ['setting_value'],
+                where: 'setting_key = ?',
+                whereArgs: ['require_pin_change_hint'],
+                limit: 1,
+              );
+              final stillUsingOldDefault = hintRows.isEmpty ||
+                  (hintRows.first['setting_value'] as String? ?? 'true') ==
+                      'true';
+
+              if (stillUsingOldDefault) {
+                await txn.update(
+                  DatabaseTables.users,
+                  {
+                    'password_hash':
+                        InitialLocalSeeder.uninitializedPasswordMarker,
+                  },
+                  where: 'role = ?',
+                  whereArgs: ['owner'],
+                );
+              }
+
+              final nowIso = DateTime.now().toUtc().toIso8601String();
+              final setupVal = stillUsingOldDefault ? 'false' : 'true';
+              final existingFlag = await txn.query(
+                DatabaseTables.settings,
+                columns: ['id'],
+                where: 'setting_key = ?',
+                whereArgs: ['owner_setup_completed'],
+                limit: 1,
+              );
+              if (existingFlag.isEmpty) {
+                await txn.insert(DatabaseTables.settings, {
+                  'id': _uuid.v4(),
+                  'outlet_id': InitialLocalSeeder.defaultOutletId,
+                  'setting_key': 'owner_setup_completed',
+                  'setting_value': setupVal,
+                  'created_at': nowIso,
+                  'updated_at': nowIso,
+                  'sync_status': 'synced',
+                  'sync_version': 1,
+                });
+              } else {
+                await txn.update(
+                  DatabaseTables.settings,
+                  {
+                    'setting_value': setupVal,
+                    'updated_at': nowIso,
+                  },
+                  where: 'id = ?',
+                  whereArgs: [existingFlag.first['id']],
+                );
+              }
+            });
+          }
         },
       ),
     );

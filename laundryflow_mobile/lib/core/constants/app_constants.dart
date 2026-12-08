@@ -8,7 +8,7 @@ class AppConstants {
 
   // Konfigurasi Database Lokal SQLite
   static const String databaseName = 'laundryflow_local.db';
-  static const int databaseVersion = 2;
+  static const int databaseVersion = 3;
 
   // Format Nomor Order & Identitas Default
   static const String orderPrefix = 'LK';

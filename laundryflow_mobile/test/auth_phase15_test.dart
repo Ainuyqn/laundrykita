@@ -23,7 +23,6 @@ import 'package:laundryflow/repositories/auth_repository.dart';
 import 'package:laundryflow/repositories/dashboard_repository.dart';
 import 'package:laundryflow/services/api_client_service.dart';
 
-/// Mock HttpClientAdapter Dio untuk menyimulasikan respons server Laravel Sanctum di pengujian.
 class _MockSanctumHttpAdapter implements HttpClientAdapter {
   _MockSanctumHttpAdapter(this._handler);
 
@@ -49,7 +48,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  group('Fase 15 AuthRepository (Offline SQLite + Online Sanctum + 4 Role RBAC)', () {
+  group('Fase 15+ Keamanan OWNER ONLY (Aktivasi Satu-Kali, Rate-Limit, Timeout, & Pusat Kendali)', () {
     late DatabaseHelper dbHelper;
     late InMemorySecureCredentialStore credentialStore;
 
@@ -65,174 +64,203 @@ void main() {
       await dbHelper.close();
     });
 
-    test('Login offline, tolak password salah, ubah password ter-hash, kelola staf 4 role, dan logout', () async {
-      final apiClient = ApiClientService(
-        dbHelper: dbHelper,
-        credentialStore: credentialStore,
-      );
-      final authRepo = AuthRepository(
-        dbHelper: dbHelper,
-        credentialStore: credentialStore,
-        apiClient: apiClient,
-      );
+    test(
+      'Tanpa password default, aktivasi satu-kali mengunci pendaftaran kedua, memblokir brute-force 5x, mengecek timeout sesi, & memuat Pusat Kendali Owner',
+      () async {
+        final apiClient = ApiClientService(
+          dbHelper: dbHelper,
+          credentialStore: credentialStore,
+        );
+        final authRepo = AuthRepository(
+          dbHelper: dbHelper,
+          credentialStore: credentialStore,
+          apiClient: apiClient,
+        );
 
-      // 1. Password salah wajib ditolak
-      await expectLater(
-        () => authRepo.login(
-          email: 'owner@laundrykita.local',
-          password: 'salah',
-        ),
-        throwsA(isA<AuthValidationException>()),
-      );
+        // 1. Sebelum aktivasi: belum selesai setup & login dengan password apa pun ditolak
+        expect(await authRepo.isOwnerSetupCompleted(), isFalse);
+        await expectLater(
+          () => authRepo.login(
+            email: 'owner@laundrykita.local',
+            password: '123456',
+          ),
+          throwsA(isA<AuthValidationException>()),
+        );
 
-      // 2. Login offline dengan kredensial awal Owner
-      final session = await authRepo.login(
-        email: 'owner@laundrykita.local',
-        password: InitialLocalSeeder.initialBootstrapPin,
-      );
-      expect(session.user.role, equals(UserRole.owner));
-      expect(await credentialStore.readActiveUserId(), equals(session.user.id));
+        // 2. Password lemah ditolak saat aktivasi Owner
+        await expectLater(
+          () => authRepo.setupInitialOwner(
+            name: 'Mohamad Owner',
+            email: 'owner@laundrykita.id',
+            password: 'lemah',
+          ),
+          throwsA(isA<AuthValidationException>()),
+        );
 
-      // 3. Pemulihan sesi otomatis saat aplikasi dibuka ulang tanpa internet
-      final restored = await authRepo.restoreSession();
-      expect(restored, isNotNull);
-      expect(restored!.user.email, equals('owner@laundrykita.local'));
+        // 3. Aktivasi satu-kali dengan password kuat berhasil
+        final t0 = DateTime.utc(2026, 12, 8, 2, 0, 0);
+        final session = await authRepo.setupInitialOwner(
+          name: 'Mohamad Owner',
+          email: 'owner@laundrykita.id',
+          password: 'OwnerVault#2026',
+          businessName: 'LaundryKita Eksklusif',
+          referenceNow: t0,
+        );
+        expect(await authRepo.isOwnerSetupCompleted(), isTrue);
+        expect(session.user.role, equals(UserRole.owner));
+        expect(session.outlet.name, equals('LaundryKita Eksklusif'));
 
-      // 4. Ubah password -> petunjuk PIN awal dimatikan & password lama ditolak
-      await authRepo.changePassword(
-        userId: session.user.id,
-        currentPassword: InitialLocalSeeder.initialBootstrapPin,
-        newPassword: 'OwnerBaru2026!',
-      );
-      expect(await authRepo.shouldShowInitialPinHint(), isFalse);
-      await expectLater(
-        () => authRepo.login(
-          email: 'owner@laundrykita.local',
-          password: InitialLocalSeeder.initialBootstrapPin,
-        ),
-        throwsA(isA<AuthValidationException>()),
-      );
+        // 4. Percobaan pendaftaran akun kedua WAJIB DITOLAK PERMANEN
+        await expectLater(
+          () => authRepo.setupInitialOwner(
+            name: 'Akun Kedua',
+            email: 'dua@laundrykita.id',
+            password: 'SecondVault#2026',
+          ),
+          throwsA(isA<AuthValidationException>()),
+        );
 
-      // 5. Buat akun Kasir & Operator, lalu uji hak akses role & nonaktifkan staf
-      final kasir = await authRepo.createStaffUser(
-        outletId: session.outlet.id,
-        name: 'Sari Kasir',
-        email: 'kasir1@laundrykita.local',
-        password: 'KasirPass123',
-        role: UserRole.kasir,
-      );
-      final operatorUser = await authRepo.createStaffUser(
-        outletId: session.outlet.id,
-        name: 'Bambang Operator',
-        email: 'op1@laundrykita.local',
-        password: 'OpPass123',
-        role: UserRole.operatorLaundry,
-      );
+        // 5. Uji Session Timeout: setelah 65 menit (melebihi default 60 menit) sesi otomatis hangus
+        final validRestored = await authRepo.restoreSession(
+          referenceNow: t0.add(const Duration(minutes: 30)),
+        );
+        expect(validRestored, isNotNull);
 
-      expect(kasir.role.canCreateTransactions, isTrue);
-      expect(kasir.role.canViewFinancialReports, isFalse);
-      expect(operatorUser.role.canCreateTransactions, isFalse);
-      expect(operatorUser.role.canUpdateLaundryProcess, isTrue);
+        final expiredRestored = await authRepo.restoreSession(
+          referenceNow: t0.add(const Duration(minutes: 65)),
+        );
+        expect(expiredRestored, isNull);
 
-      await authRepo.toggleStaffActive(
-        targetUserId: kasir.id,
-        currentUserId: session.user.id,
-        isActive: false,
-      );
-      await expectLater(
-        () => authRepo.login(
-          email: 'kasir1@laundrykita.local',
-          password: 'KasirPass123',
-        ),
-        throwsA(isA<AuthValidationException>()),
-      );
-
-      // 6. Logout membersihkan penyimpanan sesi
-      await authRepo.logout();
-      expect(await authRepo.restoreSession(), isNull);
-    });
-
-    test('Login Online ke Laravel Sanctum menyimpan token di SecureStorage & mengizinkan login Offline sesudahnya', () async {
-      final mockDio = Dio();
-      mockDio.httpClientAdapter = _MockSanctumHttpAdapter((options) {
-        if (options.path.endsWith('/api/v1/auth/login')) {
-          final payload = jsonEncode({
-            'success': true,
-            'data': {
-              'token': '1|sanctum_secret_token_xyz',
-              'user': {
-                'id': '11111111-2222-4333-8444-555555555555',
-                'outlet_id': InitialLocalSeeder.defaultOutletId,
-                'name': 'Admin Pusat Server',
-                'email': 'admin@laundrykita.id',
-                'role': 'admin',
-              },
-              'outlet': {
-                'id': InitialLocalSeeder.defaultOutletId,
-                'code': 'OUT-01',
-                'name': 'LaundryKita Server Pusat',
-              },
-            },
-          });
-          return ResponseBody.fromString(
-            payload,
-            200,
-            headers: {
-              Headers.contentTypeHeader: [Headers.jsonContentType],
-            },
+        // 6. Uji Pembatasan Percobaan Login (5x salah -> kunci sementara 5 menit)
+        for (var i = 0; i < 5; i++) {
+          await expectLater(
+            () => authRepo.login(
+              email: 'owner@laundrykita.id',
+              password: 'SalahPassword123',
+              referenceNow: t0.add(const Duration(hours: 2)),
+            ),
+            throwsA(isA<AuthValidationException>()),
           );
         }
-        throw DioException.connectionError(
-          requestOptions: options,
-          reason: 'Offline network simulation',
+
+        // Meski memasukkan password BENAR saat masih dalam masa kunci 5 menit, tetap ditolak!
+        await expectLater(
+          () => authRepo.login(
+            email: 'owner@laundrykita.id',
+            password: 'OwnerVault#2026',
+            referenceNow: t0.add(const Duration(hours: 2, minutes: 2)),
+          ),
+          throwsA(isA<AuthValidationException>()),
         );
-      });
 
-      final apiClient = ApiClientService(
-        dbHelper: dbHelper,
-        credentialStore: credentialStore,
-        customDio: mockDio,
-      );
-      final authRepo = AuthRepository(
-        dbHelper: dbHelper,
-        credentialStore: credentialStore,
-        apiClient: apiClient,
-      );
-
-      await authRepo.saveApiBaseUrl('http://127.0.0.1:8000');
-
-      // 1. Login Online berhasil -> token Sanctum tersimpan & akun tersalin ter-hash di SQLite
-      final onlineSession = await authRepo.login(
-        email: 'admin@laundrykita.id',
-        password: 'AdminPass123!',
-      );
-      expect(onlineSession.hasRemoteToken, isTrue);
-      expect(onlineSession.user.role, equals(UserRole.admin));
-      expect(
-        await credentialStore.readApiToken(),
-        equals('1|sanctum_secret_token_xyz'),
-      );
-
-      // 2. Simulasikan perangkat menjadi OFFLINE penuh lalu user logout & login ulang tanpa internet!
-      mockDio.httpClientAdapter = _MockSanctumHttpAdapter((options) {
-        throw DioException.connectionError(
-          requestOptions: options,
-          reason: 'No internet connection',
+        // Setelah masa kunci 5 menit lewat, login dengan password benar berhasil kembali
+        final relogin = await authRepo.login(
+          email: 'owner@laundrykita.id',
+          password: 'OwnerVault#2026',
+          referenceNow: t0.add(const Duration(hours: 2, minutes: 6)),
         );
-      });
+        expect(relogin.user.email, equals('owner@laundrykita.id'));
 
-      await authRepo.logout();
-      final offlineFallbackSession = await authRepo.login(
-        email: 'admin@laundrykita.id',
-        password: 'AdminPass123!',
-      );
-      expect(offlineFallbackSession.user.name, equals('Admin Pusat Server'));
-      expect(offlineFallbackSession.user.role, equals(UserRole.admin));
-    });
+        // 7. Uji Pusat Kendali Sistem Owner (Database 14 tabel, Integritas FK, & Audit Log)
+        final controlBundle = await authRepo.loadOwnerSystemControlBundle();
+        expect(controlBundle.totalTablesCount, equals(14));
+        expect(controlBundle.foreignKeyIntegrityOk, isTrue);
+        expect(controlBundle.securityAuditLogs, isNotEmpty);
+
+        // 8. Rotasi password kuat & logout
+        await authRepo.changePassword(
+          userId: relogin.user.id,
+          currentPassword: 'OwnerVault#2026',
+          newPassword: 'RotatedVault#2027',
+        );
+        await authRepo.logout();
+        expect(await authRepo.restoreSession(), isNull);
+      },
+    );
+
+    test(
+      'Login Online Owner ke Laravel Sanctum menyimpan token & mengizinkan login Offline sesudahnya, serta menolak role non-owner dari server',
+      () async {
+        final mockDio = Dio();
+        mockDio.httpClientAdapter = _MockSanctumHttpAdapter((options) {
+          if (options.path.endsWith('/api/v1/auth/login')) {
+            final payload = jsonEncode({
+              'success': true,
+              'data': {
+                'token': '1|sanctum_owner_token_xyz',
+                'user': {
+                  'id': InitialLocalSeeder.defaultOwnerUserId,
+                  'outlet_id': InitialLocalSeeder.defaultOutletId,
+                  'name': 'Owner Pusat Server',
+                  'email': 'owner@laundrykita.id',
+                  'role': 'owner',
+                },
+                'outlet': {
+                  'id': InitialLocalSeeder.defaultOutletId,
+                  'code': 'OUT-01',
+                  'name': 'LaundryKita Server Pusat',
+                },
+              },
+            });
+            return ResponseBody.fromString(
+              payload,
+              200,
+              headers: {
+                Headers.contentTypeHeader: [Headers.jsonContentType],
+              },
+            );
+          }
+          throw DioException.connectionError(
+            requestOptions: options,
+            reason: 'Offline network simulation',
+          );
+        });
+
+        final apiClient = ApiClientService(
+          dbHelper: dbHelper,
+          credentialStore: credentialStore,
+          customDio: mockDio,
+        );
+        final authRepo = AuthRepository(
+          dbHelper: dbHelper,
+          credentialStore: credentialStore,
+          apiClient: apiClient,
+        );
+
+        await authRepo.saveApiBaseUrl('http://127.0.0.1:8000');
+
+        final onlineSession = await authRepo.login(
+          email: 'owner@laundrykita.id',
+          password: 'OwnerPass#2026',
+        );
+        expect(onlineSession.hasRemoteToken, isTrue);
+        expect(onlineSession.user.role, equals(UserRole.owner));
+        expect(
+          await credentialStore.readApiToken(),
+          equals('1|sanctum_owner_token_xyz'),
+        );
+
+        // Simulasikan perangkat OFFLINE penuh -> Owner tetap bisa masuk dengan hash lokal
+        mockDio.httpClientAdapter = _MockSanctumHttpAdapter((options) {
+          throw DioException.connectionError(
+            requestOptions: options,
+            reason: 'No internet connection',
+          );
+        });
+
+        await authRepo.logout();
+        final offlineSession = await authRepo.login(
+          email: 'owner@laundrykita.id',
+          password: 'OwnerPass#2026',
+        );
+        expect(offlineSession.user.name, equals('Owner Pusat Server'));
+        expect(offlineSession.user.role, equals(UserRole.owner));
+      },
+    );
   });
 
   testWidgets(
-    'Fase 15 UI: Gerbang Login mengarahkan user belum login ke LoginScreen, berhasil masuk ke Dashboard, dan Logout kembali ke LoginScreen',
+    'UI Owner-Only: Gerbang Login melindungi Dashboard, masuk ke Pusat Kendali Sistem Owner, dan Logout mengunci kembali aplikasi',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1.0;
@@ -245,19 +273,15 @@ void main() {
       late DatabaseHealthSummary liveHealth;
       late DashboardSummaryData liveDashboard;
       late AuthenticatedSession validSession;
+      late OwnerSystemControlBundle liveControlBundle;
       final store = InMemorySecureCredentialStore();
-      final fixedTime = DateTime(2026, 11, 27, 1, 0);
+      final fixedTime = DateTime(2026, 12, 8, 9, 0);
 
       await tester.runAsync(() async {
         testDbHelper = await DatabaseHelper.openCustom(
           factory: databaseFactoryFfi,
           path: inMemoryDatabasePath,
         );
-        liveHealth = await testDbHelper.getHealthSummary();
-        liveDashboard = await DashboardRepository(
-          testDbHelper,
-        ).loadSummary(referenceNow: fixedTime);
-
         final apiClient = ApiClientService(
           dbHelper: testDbHelper,
           credentialStore: store,
@@ -267,11 +291,17 @@ void main() {
           credentialStore: store,
           apiClient: apiClient,
         );
-        // Verifikasi login nyata di runAsync lalu reset store agar UI mulai dari layar Login
-        validSession = await authRepo.login(
-          email: 'owner@laundrykita.local',
-          password: InitialLocalSeeder.initialBootstrapPin,
+        validSession = await authRepo.setupInitialOwner(
+          name: 'Mohamad Owner',
+          email: 'owner@laundrykita.id',
+          password: 'OwnerVault#2026',
+          referenceNow: fixedTime,
         );
+        liveHealth = await testDbHelper.getHealthSummary();
+        liveDashboard = await DashboardRepository(
+          testDbHelper,
+        ).loadSummary(referenceNow: fixedTime);
+        liveControlBundle = await authRepo.loadOwnerSystemControlBundle();
         await store.clearSession();
       });
 
@@ -281,7 +311,6 @@ void main() {
         });
       });
 
-      // Gunakan notifier kustom di widget test agar transisi login/logout tidak memblokir FakeAsync FFI
       final container = ProviderContainer(
         overrides: [
           requireLoginGateProvider.overrideWithValue(true),
@@ -289,11 +318,11 @@ void main() {
           secureCredentialStoreProvider.overrideWithValue(store),
           databaseHealthProvider.overrideWith((ref) async => liveHealth),
           dashboardSummaryProvider.overrideWith((ref) async => liveDashboard),
-          liveClockProvider.overrideWith((ref) => Stream.value(fixedTime)),
-          initialPinHintProvider.overrideWith((ref) async => true),
-          outletStaffUsersProvider.overrideWith(
-            (ref) async => [validSession.user],
+          ownerSetupCompletedProvider.overrideWith((ref) async => true),
+          ownerSystemControlProvider.overrideWith(
+            (ref) async => liveControlBundle,
           ),
+          liveClockProvider.overrideWith((ref) => Stream.value(fixedTime)),
           connectivityStatusProvider.overrideWith(
             (ref) => Stream.value(ConnectionStateInfo.offline),
           ),
@@ -312,39 +341,52 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 1. Belum login -> otomatis diarahkan ke LoginScreen
-      expect(find.text('Masuk Aplikasi'), findsOneWidget);
-      expect(find.text('Isi Akun Awal'), findsOneWidget);
+      // 1. Belum login -> terkunci di layar Login Khusus Owner (tanpa tombol registrasi publik)
+      expect(find.text('Masuk Dashboard Owner'), findsOneWidget);
 
-      await tester.tap(find.text('Isi Akun Awal'));
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'owner@laundrykita.id',
+      );
+      await tester.enterText(
+        find.byType(TextFormField).last,
+        'OwnerVault#2026',
+      );
+      await tester.tap(find.text('Masuk Dashboard Owner'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Masuk Aplikasi'));
+      // 2. Masuk ke Beranda Owner -> kartu Pusat Kendali Sistem Owner tampil
+      expect(find.text('Pusat Kendali Sistem Owner'), findsOneWidget);
+      await tester.tap(find.text('Buka Semua'));
       await tester.pumpAndSettle();
 
-      // 2. Berhasil masuk ke Dashboard
-      expect(find.text('Ringkasan Keuangan Hari Ini'), findsOneWidget);
+      // 3. Verifikasi 5 Tab Pusat Kendali Sistem Owner
+      expect(
+        find.text('Manajemen Modul Aplikasi LaundryKita'),
+        findsOneWidget,
+      );
 
-      // 3. Buka Drawer -> Profil Pengguna -> Keluar Sesi -> kembali ke LoginScreen
+      // 4. Buka Drawer -> Profil Owner -> tidak ada tombol Tambah Staf -> Keluar Sesi
       await tester.tap(find.byTooltip('Buka Menu Navigasi'));
       await tester.pumpAndSettle();
+      final drawerProfileItem = find.descendant(
+        of: find.byType(Drawer),
+        matching: find.text(AppRoutes.allMenus[10].title),
+      );
       await tester.scrollUntilVisible(
-        find.text(AppRoutes.allMenus[10].title),
+        drawerProfileItem,
         150,
         scrollable: find.descendant(
           of: find.byType(Drawer),
           matching: find.byType(Scrollable),
         ),
       );
-      await tester.tap(find.text(AppRoutes.allMenus[10].title));
+      await tester.tap(drawerProfileItem);
       await tester.pumpAndSettle();
 
-      expect(find.text('Kelola Pengguna & Role Outlet'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Keluar Sesi'),
-        150,
-        scrollable: find.byType(Scrollable).first,
-      );
+      expect(find.text('+ Tambah Staf'), findsNothing);
+      expect(find.text('Akses Tunggal Owner-Only'), findsOneWidget);
+
       await tester.tap(find.text('Keluar Sesi'));
       await tester.pumpAndSettle();
       await tester.tap(
@@ -355,7 +397,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Masuk Aplikasi'), findsOneWidget);
+      expect(find.text('Masuk Dashboard Owner'), findsOneWidget);
     },
   );
 }
@@ -377,7 +419,7 @@ class _TestAuthGateNotifier extends AuthGateSessionNotifier {
   }
 
   @override
-  Future<void> logout() async {
+  Future<void> logout({bool revokeAllServerSessions = false}) async {
     state = const AsyncData(null);
   }
 }

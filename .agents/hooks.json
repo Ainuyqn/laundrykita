@@ -1,0 +1,12 @@
+{
+  "auto-github-sync-reminder": {
+    "enabled": true,
+    "Stop": [
+      {
+        "type": "command",
+        "command": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/on_stop_sync_guard.ps1",
+        "timeout": 15
+      }
+    ]
+  }
+}

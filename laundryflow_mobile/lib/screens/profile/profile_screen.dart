@@ -9,9 +9,111 @@ import '../../providers/session_provider.dart';
 import '../../repositories/auth_repository.dart';
 import '../../widgets/widgets.dart';
 
-/// Halaman 11: Profil Pengguna, Ubah Password/PIN, Manajemen Pengguna Multi-Role (Owner), & Logout.
+/// Halaman Profil Khusus Pemilik Utama (OWNER ONLY):
+/// Mengelola identitas profil Owner, rotasi password kuat, pintasan Pusat Kendali, dan Logout aman.
+/// Tanpa fitur pendaftaran akun publik maupun pembuatan pengguna staf tambahan.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
+
+  Future<void> _showEditOwnerProfileSheet(
+    BuildContext context,
+    WidgetRef ref,
+    UserModel owner,
+  ) async {
+    final nameCtrl = TextEditingController(text: owner.name);
+    final emailCtrl = TextEditingController(text: owner.email);
+    final phoneCtrl = TextEditingController(text: owner.phone ?? '');
+
+    final updated = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        final inset = MediaQuery.viewInsetsOf(ctx).bottom;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            AppSpacing.xl,
+            AppSpacing.xl,
+            AppSpacing.xl + inset,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Ubah Profil Pemilik Utama (Owner)',
+                  style: Theme.of(ctx)
+                      .textTheme
+                      .titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama Lengkap Owner *',
+                    prefixIcon: Icon(Icons.person_outline_rounded),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                TextField(
+                  controller: emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: 'Email Login Owner *',
+                    prefixIcon: Icon(Icons.alternate_email_rounded),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                TextField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'Nomor Telepon / WhatsApp',
+                    prefixIcon: Icon(Icons.phone_outlined),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                FilledButton.icon(
+                  onPressed: () async {
+                    try {
+                      await ref.read(authRepositoryProvider).updateOwnerProfile(
+                            userId: owner.id,
+                            name: nameCtrl.text,
+                            email: emailCtrl.text,
+                            phone: phoneCtrl.text,
+                          );
+                      await ref
+                          .read(authGateSessionProvider.notifier)
+                          .refreshSession();
+                      if (ctx.mounted) Navigator.of(ctx).pop(true);
+                    } on AuthValidationException catch (e) {
+                      if (ctx.mounted) AppSnackBar.showError(ctx, e.message);
+                    }
+                  },
+                  icon: const Icon(Icons.save_outlined),
+                  label: const Text('Simpan Profil Owner'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    nameCtrl.dispose();
+    emailCtrl.dispose();
+    phoneCtrl.dispose();
+
+    if (updated == true && context.mounted) {
+      AppSnackBar.showSuccess(context, 'Profil Owner berhasil diperbarui.');
+    }
+  }
 
   Future<void> _showChangePasswordSheet(
     BuildContext context,
@@ -42,7 +144,7 @@ class ProfileScreen extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Ubah Password / PIN',
+                'Rotasi Password Kuat Owner',
                 style: Theme.of(ctx)
                     .textTheme
                     .titleLarge
@@ -53,7 +155,7 @@ class ProfileScreen extends ConsumerWidget {
                 controller: currentCtrl,
                 obscureText: true,
                 decoration: const InputDecoration(
-                  labelText: 'Password / PIN Saat Ini *',
+                  labelText: 'Password Saat Ini *',
                   prefixIcon: Icon(Icons.lock_outline_rounded),
                 ),
               ),
@@ -62,7 +164,7 @@ class ProfileScreen extends ConsumerWidget {
                 controller: newCtrl,
                 obscureText: true,
                 decoration: const InputDecoration(
-                  labelText: 'Password / PIN Baru (min. 6 karakter) *',
+                  labelText: 'Password Baru (Min. 8 karakter, A-Z, a-z, 0-9) *',
                   prefixIcon: Icon(Icons.key_rounded),
                 ),
               ),
@@ -75,7 +177,7 @@ class ProfileScreen extends ConsumerWidget {
                           currentPassword: currentCtrl.text,
                           newPassword: newCtrl.text,
                         );
-                    ref.invalidate(initialPinHintProvider);
+                    ref.invalidate(ownerSystemControlProvider);
                     if (ctx.mounted) Navigator.of(ctx).pop(true);
                   } on AuthValidationException catch (e) {
                     if (ctx.mounted) AppSnackBar.showError(ctx, e.message);
@@ -96,142 +198,7 @@ class ProfileScreen extends ConsumerWidget {
     if (changed == true && context.mounted) {
       AppSnackBar.showSuccess(
         context,
-        'Password berhasil diperbarui secara terenkripsi.',
-      );
-    }
-  }
-
-  Future<void> _showCreateStaffSheet(
-    BuildContext context,
-    WidgetRef ref,
-    String outletId,
-  ) async {
-    final nameCtrl = TextEditingController();
-    final emailCtrl = TextEditingController();
-    final phoneCtrl = TextEditingController();
-    final passCtrl = TextEditingController();
-    UserRole selectedRole = UserRole.kasir;
-
-    final created = await showModalBottomSheet<UserModel>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        final inset = MediaQuery.viewInsetsOf(ctx).bottom;
-        return StatefulBuilder(
-          builder: (ctx, setModalState) => Padding(
-            padding: EdgeInsets.fromLTRB(
-              AppSpacing.xl,
-              AppSpacing.xl,
-              AppSpacing.xl,
-              AppSpacing.xl + inset,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Tambah Pengguna Staf Baru',
-                    style: Theme.of(ctx)
-                        .textTheme
-                        .titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  TextField(
-                    controller: nameCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Nama Lengkap *',
-                      prefixIcon: Icon(Icons.person_outline_rounded),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  TextField(
-                    controller: emailCtrl,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(
-                      labelText: 'Email Login *',
-                      hintText: 'kasir1@laundrykita.local',
-                      prefixIcon: Icon(Icons.alternate_email_rounded),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  TextField(
-                    controller: phoneCtrl,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(
-                      labelText: 'Nomor HP (Opsional)',
-                      prefixIcon: Icon(Icons.phone_outlined),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  DropdownButtonFormField<UserRole>(
-                    initialValue: selectedRole,
-                    decoration: const InputDecoration(
-                      labelText: 'Role Akses',
-                      prefixIcon: Icon(Icons.badge_outlined),
-                    ),
-                    items: [
-                      for (final r in UserRole.values)
-                        DropdownMenuItem(value: r, child: Text(r.label)),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) setModalState(() => selectedRole = val);
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  TextField(
-                    controller: passCtrl,
-                    obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Password / PIN Awal (min. 6 karakter) *',
-                      prefixIcon: Icon(Icons.lock_outline_rounded),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  FilledButton.icon(
-                    onPressed: () async {
-                      try {
-                        final user = await ref
-                            .read(authRepositoryProvider)
-                            .createStaffUser(
-                              outletId: outletId,
-                              name: nameCtrl.text,
-                              email: emailCtrl.text,
-                              phone: phoneCtrl.text,
-                              password: passCtrl.text,
-                              role: selectedRole,
-                            );
-                        ref.invalidate(outletStaffUsersProvider);
-                        if (ctx.mounted) Navigator.of(ctx).pop(user);
-                      } on AuthValidationException catch (e) {
-                        if (ctx.mounted) AppSnackBar.showError(ctx, e.message);
-                      }
-                    },
-                    icon: const Icon(Icons.person_add_alt_1_rounded),
-                    label: const Text('Simpan Pengguna'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-
-    nameCtrl.dispose();
-    emailCtrl.dispose();
-    phoneCtrl.dispose();
-    passCtrl.dispose();
-
-    if (created != null && context.mounted) {
-      AppSnackBar.showSuccess(
-        context,
-        'Akun "${created.name}" (${created.role.label}) berhasil dibuat.',
+        'Password Owner berhasil diperbarui secara terenkripsi.',
       );
     }
   }
@@ -239,9 +206,9 @@ class ProfileScreen extends ConsumerWidget {
   Future<void> _handleLogout(BuildContext context, WidgetRef ref) async {
     final confirmed = await AppConfirmDialog.show(
       context,
-      title: 'Keluar dari Sesi?',
+      title: 'Keluar dari Sesi Owner?',
       message:
-          'Data lokal SQLite Anda tetap tersimpan utuh. Anda dapat masuk kembali kapan saja baik saat online maupun offline.',
+          'Sesi aktif akan ditutup dan seluruh halaman aplikasi dikunci kembali hingga Owner login ulang.',
       confirmLabel: 'Keluar Sesi',
       isDestructive: true,
     );
@@ -252,21 +219,20 @@ class ProfileScreen extends ConsumerWidget {
     if (ref.read(requireLoginGateProvider)) {
       context.go(AppRoutes.login);
     } else {
-      AppSnackBar.showInfo(context, 'Sesi berhasil diakhiri.');
+      AppSnackBar.showInfo(context, 'Sesi Owner berhasil diakhiri.');
     }
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sessionAsync = ref.watch(activeSessionProvider);
-    final staffAsync = ref.watch(outletStaffUsersProvider);
     final colorScheme = Theme.of(context).colorScheme;
 
     return sessionAsync.when(
       loading: () =>
-          const AppLoadingState(message: 'Memuat profil pengguna...'),
+          const AppLoadingState(message: 'Memuat profil Pemilik Utama...'),
       error: (err, _) => AppErrorState(
-        title: 'Gagal Memuat Profil',
+        title: 'Gagal Memuat Profil Owner',
         message: '$err',
         onRetry: () => ref.invalidate(activeSessionProvider),
       ),
@@ -277,7 +243,6 @@ class ProfileScreen extends ConsumerWidget {
         return ListView(
           padding: const EdgeInsets.all(AppSpacing.lg),
           children: [
-            // 1. Kartu Profil Pengguna Aktif
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.xl),
@@ -290,7 +255,7 @@ class ProfileScreen extends ConsumerWidget {
                           radius: 28,
                           backgroundColor: colorScheme.primaryContainer,
                           child: Icon(
-                            Icons.person_rounded,
+                            Icons.shield_rounded,
                             size: 30,
                             color: colorScheme.onPrimaryContainer,
                           ),
@@ -318,12 +283,16 @@ class ProfileScreen extends ConsumerWidget {
                                     visualDensity: VisualDensity.compact,
                                     label: Text('Role: ${user.role.label}'),
                                   ),
+                                  const Chip(
+                                    visualDensity: VisualDensity.compact,
+                                    label: Text('Akses Tunggal Owner-Only'),
+                                  ),
                                   Chip(
                                     visualDensity: VisualDensity.compact,
                                     label: Text(
                                       session.hasRemoteToken
                                           ? 'Sanctum Token Aktif'
-                                          : 'Sesi Lokal Offline',
+                                          : 'Vault Lokal Offline',
                                     ),
                                   ),
                                 ],
@@ -338,11 +307,17 @@ class ProfileScreen extends ConsumerWidget {
                       spacing: AppSpacing.sm,
                       runSpacing: AppSpacing.sm,
                       children: [
+                        FilledButton.icon(
+                          onPressed: () =>
+                              _showEditOwnerProfileSheet(context, ref, user),
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          label: const Text('Edit Profil Owner'),
+                        ),
                         OutlinedButton.icon(
                           onPressed: () =>
                               _showChangePasswordSheet(context, ref, user),
                           icon: const Icon(Icons.key_rounded, size: 18),
-                          label: const Text('Ubah Password / PIN'),
+                          label: const Text('Ubah Password'),
                         ),
                         FilledButton.tonalIcon(
                           onPressed: () => _handleLogout(context, ref),
@@ -363,17 +338,18 @@ class ProfileScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-
-            // 2. Informasi Outlet Aktif
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.lg),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const SectionHeader(
-                      title: 'Informasi Outlet Aktif',
-                      subtitle: 'Siap mendukung ekspansi multi-outlet',
+                    SectionHeader(
+                      title: 'Kendali Penuh Pemilik Usaha',
+                      subtitle:
+                          'Aplikasi dikunci dalam mode Owner-Only (tanpa registrasi publik & tanpa akun tambahan)',
+                      actionLabel: 'Pusat Kendali',
+                      onAction: () => context.go(AppRoutes.ownerControl),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Text(
@@ -388,80 +364,21 @@ class ProfileScreen extends ConsumerWidget {
                       const SizedBox(height: 4),
                       Text('Telp: ${outlet.phone}'),
                     ],
+                    const SizedBox(height: AppSpacing.md),
+                    OutlinedButton.icon(
+                      onPressed: () => context.go(AppRoutes.ownerControl),
+                      icon: const Icon(
+                        Icons.admin_panel_settings_outlined,
+                        size: 18,
+                      ),
+                      label: const Text(
+                        'Buka Pusat Kendali Database, File & Keamanan',
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
-
-            // 3. Manajemen Pengguna & Role (Khusus Owner)
-            if (user.role.canManageUsers) ...[
-              const SizedBox(height: AppSpacing.lg),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SectionHeader(
-                        title: 'Kelola Pengguna & Role Outlet',
-                        subtitle: 'Owner, Admin, Kasir, dan Operator',
-                        actionLabel: '+ Tambah Staf',
-                        onAction: () =>
-                            _showCreateStaffSheet(context, ref, outlet.id),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      staffAsync.when(
-                        loading: () =>
-                            const LinearProgressIndicator(),
-                        error: (err, _) => Text('Gagal memuat pengguna: $err'),
-                        data: (users) => Column(
-                          children: [
-                            for (var i = 0; i < users.length; i++) ...[
-                              if (i > 0) const Divider(height: 1),
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: const Icon(
-                                  Icons.account_circle_outlined,
-                                ),
-                                title: Text(
-                                  users[i].name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                subtitle: Text(
-                                  '${users[i].email} • ${users[i].role.label}',
-                                ),
-                                trailing: users[i].id == user.id
-                                    ? const Chip(
-                                        visualDensity: VisualDensity.compact,
-                                        label: Text('Anda'),
-                                      )
-                                    : Switch(
-                                        value: users[i].isActive,
-                                        onChanged: (val) async {
-                                          await ref
-                                              .read(authRepositoryProvider)
-                                              .toggleStaffActive(
-                                                targetUserId: users[i].id,
-                                                currentUserId: user.id,
-                                                isActive: val,
-                                              );
-                                          ref.invalidate(
-                                            outletStaffUsersProvider,
-                                          );
-                                        },
-                                      ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
             const SizedBox(height: AppSpacing.xl),
           ],
         );

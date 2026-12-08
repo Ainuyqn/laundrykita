@@ -11,6 +11,7 @@ import '../../screens/expenses/expenses_screen.dart';
 import '../../screens/orders/order_detail_screen.dart';
 import '../../screens/orders/orders_screen.dart';
 import '../../screens/orders/receipt_preview_screen.dart';
+import '../../screens/owner/owner_control_center_screen.dart';
 import '../../screens/payments/payments_screen.dart';
 import '../../screens/process/laundry_process_screen.dart';
 import '../../screens/profile/profile_screen.dart';
@@ -135,6 +136,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: AppRoutes.profile,
             builder: (context, state) => const ProfileScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.ownerControl,
+            builder: (context, state) => const OwnerControlCenterScreen(),
           ),
         ],
       ),

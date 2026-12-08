@@ -1,8 +1,8 @@
-/// Konstanta nama tabel SQLite LaundryKita (selaras dengan skema MySQL Laravel).
+/// Konstanta nama tabel SQLite LaundryKita (selaras dengan skema MySQL Laravel + Audit Keamanan Owner).
 class DatabaseTables {
   DatabaseTables._();
 
-  // 11 Tabel Inti (Sesuai Spesifikasi Bagian 18)
+  // 11 Tabel Inti Domain
   static const String outlets = 'outlets';
   static const String users = 'users';
   static const String customers = 'customers';
@@ -15,9 +15,10 @@ class DatabaseTables {
   static const String settings = 'settings';
   static const String syncLogs = 'sync_logs';
 
-  // Tabel Pendukung Operasional Offline-First Lokal
+  // Tabel Pendukung Operasional Offline-First & Audit Keamanan Owner-Only
   static const String syncQueue = 'sync_queue';
   static const String orderSequences = 'order_sequences';
+  static const String securityAuditLogs = 'security_audit_logs';
 
   static const List<String> coreTables = [
     outlets,
@@ -31,5 +32,12 @@ class DatabaseTables {
     expenses,
     settings,
     syncLogs,
+  ];
+
+  static const List<String> allManagedTables = [
+    ...coreTables,
+    syncQueue,
+    orderSequences,
+    securityAuditLogs,
   ];
 }

@@ -2,7 +2,6 @@ import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/constants/app_constants.dart';
-import '../../core/security/password_hasher.dart';
 import '../../models/models.dart';
 import '../database_tables.dart';
 
@@ -17,9 +16,10 @@ class InitialLocalSeeder {
   static const String defaultOwnerUserId =
       '00000000-0000-4000-8000-000000000002';
 
-  /// Kode akses awal instalasi offline pertama (langsung disarankan diubah di Pengaturan Profil).
-  /// Tidak disimpan dalam bentuk plaintext — di-hash dengan Salted Iterated SHA-256.
-  static const String initialBootstrapPin = '123456';
+  /// Penanda kriptografis bahwa akun tunggal Owner belum diaktifkan.
+  /// Tidak menyimpan password default apa pun di source code!
+  /// Login selalu ditolak hingga Owner menyetel password kuat melalui Aktivasi Satu-Kali.
+  static const String uninitializedPasswordMarker = 'UNINITIALIZED_OWNER_VAULT';
 
   static Future<void> seed(DatabaseExecutor db) async {
     const uuid = Uuid();
@@ -43,14 +43,14 @@ class InitialLocalSeeder {
       conflictAlgorithm: ConflictAlgorithm.ignore,
     );
 
-    // 2. Akun Owner Bootstrap Lokal (Password ter-hash aman)
+    // 2. Slot Tunggal Akun Pemilik Utama (Owner Only — Belum Memiliki Password Default)
     final owner = UserModel(
       id: defaultOwnerUserId,
       outletId: defaultOutletId,
-      name: 'Pemilik Usaha (Owner)',
+      name: 'Pemilik Utama (Owner)',
       email: 'owner@laundrykita.local',
       phone: '081200000000',
-      passwordHash: PasswordHasher.hashPassword(initialBootstrapPin),
+      passwordHash: uninitializedPasswordMarker,
       role: UserRole.owner,
       isActive: true,
       createdAt: now,
@@ -220,7 +220,10 @@ class InitialLocalSeeder {
       'api_base_url': '',
       'last_synced_at': '',
       'last_backup_at': '',
-      'require_pin_change_hint': 'true',
+      'owner_setup_completed': 'false',
+      'login_failed_attempts': '0',
+      'login_lockout_until': '',
+      'session_timeout_minutes': '60',
     };
 
     for (final entry in initialSettings.entries) {

@@ -11,7 +11,6 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:laundryflow/core/security/secure_credential_store.dart';
 import 'package:laundryflow/database/database_helper.dart';
-import 'package:laundryflow/database/seeders/initial_local_seeder.dart';
 import 'package:laundryflow/models/models.dart';
 import 'package:laundryflow/repositories/auth_repository.dart';
 import 'package:laundryflow/repositories/customer_repository.dart';
@@ -149,31 +148,25 @@ void main() {
         final reportRepo = ReportRepository(dbHelper);
         final settingsRepo = SettingsRepository(dbHelper);
 
-        // 1. Login Owner & Buat Staf Kasir + Operator (RBAC 4 Role)
-        final ownerSession = await authRepo.login(
-          email: 'owner@laundrykita.local',
-          password: InitialLocalSeeder.initialBootstrapPin,
+        // 1. Aktivasi Satu-Kali Akun Pemilik Utama (OWNER ONLY — Tanpa Password Default & Tanpa Akun Kedua)
+        final ownerSession = await authRepo.setupInitialOwner(
+          name: 'Pemilik Utama LaundryKita',
+          email: 'owner@laundrykita.id',
+          password: 'OwnerVault#2026',
+          businessName: 'LaundryKita Utama',
         );
         expect(ownerSession.user.role, equals(UserRole.owner));
         expect(ownerSession.user.role.canManageSettings, isTrue);
 
-        final kasirUser = await authRepo.createStaffUser(
-          outletId: ownerSession.outlet.id,
-          name: 'Nadia Kasir',
-          email: 'nadia@laundrykita.local',
-          password: 'NadiaPin123',
-          role: UserRole.kasir,
+        // Pastikan pendaftaran akun kedua ditolak permanen
+        await expectLater(
+          () => authRepo.setupInitialOwner(
+            name: 'Pendaftar Kedua',
+            email: 'dua@laundrykita.id',
+            password: 'SecondVault#2026',
+          ),
+          throwsA(isA<AuthValidationException>()),
         );
-        final operatorUser = await authRepo.createStaffUser(
-          outletId: ownerSession.outlet.id,
-          name: 'Rudi Operator',
-          email: 'rudi@laundrykita.local',
-          password: 'RudiPin123',
-          role: UserRole.operatorLaundry,
-        );
-        expect(kasirUser.role.canCreateTransactions, isTrue);
-        expect(operatorUser.role.canCreateTransactions, isFalse);
-        expect(operatorUser.role.canUpdateLaundryProcess, isTrue);
 
         // 2. Tambah Layanan Kustom (kg & pcs) + Pelanggan Baru
         final cuciPremiumKg = await serviceRepo.createService(
@@ -226,8 +219,8 @@ void main() {
           initialPaymentAmount: 30000,
           paymentMethod: PaymentMethod.cash,
           transactionDate: txTime,
-          staffUserId: kasirUser.id,
-          staffName: kasirUser.name,
+          staffUserId: ownerSession.user.id,
+          staffName: ownerSession.user.name,
         );
         expect(createdBundle.order.subtotalAmount, equals(105000));
         expect(createdBundle.order.totalAmount, equals(110000));
@@ -267,8 +260,8 @@ void main() {
           await orderRepo.updateLaundryStatus(
             orderId: createdBundle.order.id,
             newStatus: stage,
-            staffUserId: operatorUser.id,
-            staffName: operatorUser.name,
+            staffUserId: ownerSession.user.id,
+            staffName: ownerSession.user.name,
           );
         }
 
@@ -289,16 +282,16 @@ void main() {
           orderId: createdBundle.order.id,
           tenderedAmount: 35000,
           paymentMethod: PaymentMethod.transfer,
-          staffUserId: kasirUser.id,
-          staffName: kasirUser.name,
+          staffUserId: ownerSession.user.id,
+          staffName: ownerSession.user.name,
         );
         // Sisa Rp50.000, pelanggan menyerahkan Rp60.000 -> kembalian Rp10.000, tercatat Rp50.000
         final finalPay = await paymentRepo.recordPayment(
           orderId: createdBundle.order.id,
           tenderedAmount: 60000,
           paymentMethod: PaymentMethod.qris,
-          staffUserId: kasirUser.id,
-          staffName: kasirUser.name,
+          staffUserId: ownerSession.user.id,
+          staffName: ownerSession.user.name,
         );
         expect(finalPay.changeAmount, equals(10000));
         expect(finalPay.payment.amount, equals(50000));
