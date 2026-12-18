@@ -117,6 +117,7 @@ class _CustomerFormSheetState extends ConsumerState<CustomerFormSheet> {
       child: SingleChildScrollView(
         child: Form(
           key: _formKey,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -150,8 +151,15 @@ class _CustomerFormSheetState extends ConsumerState<CustomerFormSheet> {
                   prefixIcon: Icon(Icons.person_outline_rounded),
                 ),
                 validator: (value) {
-                  if (value == null || value.trim().length < 2) {
+                  final trimmed = (value ?? '').trim();
+                  if (trimmed.length < 2) {
                     return 'Nama pelanggan minimal 2 karakter';
+                  }
+                  if (trimmed.length > 80) {
+                    return 'Nama pelanggan maksimal 80 karakter';
+                  }
+                  if (RegExp(r'^\d+$').hasMatch(trimmed)) {
+                    return 'Nama pelanggan tidak boleh hanya berisi angka';
                   }
                   return null;
                 },
@@ -171,6 +179,9 @@ class _CustomerFormSheetState extends ConsumerState<CustomerFormSheet> {
                   if (digits.length < 8 || digits.length > 16) {
                     return 'Masukkan nomor HP valid (8-16 digit)';
                   }
+                  if (!digits.startsWith('08') && !digits.startsWith('62')) {
+                    return 'Nomor HP harus diawali 08 atau 62';
+                  }
                   return null;
                 },
               ),
@@ -184,6 +195,12 @@ class _CustomerFormSheetState extends ConsumerState<CustomerFormSheet> {
                   hintText: 'Contoh: Jl. Melati No. 12, Blok B',
                   prefixIcon: Icon(Icons.location_on_outlined),
                 ),
+                validator: (value) {
+                  if ((value ?? '').trim().length > 250) {
+                    return 'Alamat maksimal 250 karakter';
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: AppSpacing.md),
               TextFormField(
@@ -195,6 +212,12 @@ class _CustomerFormSheetState extends ConsumerState<CustomerFormSheet> {
                   hintText: 'Contoh: Parfum lembut, kemeja digantung hanger',
                   prefixIcon: Icon(Icons.sticky_note_2_outlined),
                 ),
+                validator: (value) {
+                  if ((value ?? '').trim().length > 250) {
+                    return 'Catatan khusus maksimal 250 karakter';
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: AppSpacing.xl),
               FilledButton.icon(
