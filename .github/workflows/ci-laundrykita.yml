@@ -37,7 +37,7 @@ jobs:
 
       - name: Pemindaian Keamanan (.env, Secret, Binary & Conflict Marker)
         run: |
-          FORBIDDEN=$(git ls-files | grep -E '(^|/)\.env($|\.(?!example$|mysql\.example$))|\.(apk|aab|zip|jks|keystore|sqlite|sqlite3|db)$|(^|/)vendor/|(^|/)node_modules/|local\.properties$|key\.properties$' || true)
+          FORBIDDEN=$(git ls-files | grep -E '(^|/)\.env($|\.)|\.(apk|aab|zip|jks|keystore|sqlite|sqlite3|db)$|(^|/)vendor/|(^|/)node_modules/|local\.properties$|key\.properties$' | grep -v -E '(^|/)\.env\.(example|mysql\.example)$' || true)
           if [ -n "$FORBIDDEN" ]; then
             echo "::error::Terdeteksi file terlarang di dalam repository:"
             echo "$FORBIDDEN"
