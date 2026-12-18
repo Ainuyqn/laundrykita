@@ -1,0 +1,115 @@
+name: LaundryKita CI Checks
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+      - 'fix/**'
+      - 'test/**'
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  governance-and-security:
+    name: PR Branch & Security Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Validasi Struktur Branch Pull Request
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          echo "Memeriksa nama branch PR: $HEAD_REF"
+          if [[ ! "$HEAD_REF" =~ ^(feat|fix|test|chore|docs)/.+ ]]; then
+            echo "::error::Nama branch '$HEAD_REF' tidak sesuai standar kolaborasi LaundryKita. Gunakan awalan feat/, fix/, atau test/ (contoh: feat/validasi-pelanggan)."
+            exit 1
+          fi
+          echo "Struktur nama branch valid: $HEAD_REF"
+
+      - name: Pemindaian Keamanan (.env, Secret, Binary & Conflict Marker)
+        run: |
+          FORBIDDEN=$(git ls-files | grep -E '(^|/)\.env($|\.(?!example$|mysql\.example$))|\.(apk|aab|zip|jks|keystore|sqlite|sqlite3|db)$|(^|/)vendor/|(^|/)node_modules/|local\.properties$|key\.properties$' || true)
+          if [ -n "$FORBIDDEN" ]; then
+            echo "::error::Terdeteksi file terlarang di dalam repository:"
+            echo "$FORBIDDEN"
+            exit 1
+          fi
+          CONFLICTS=$(git grep -n -E '^[<]{7} HEAD' || true)
+          if [ -n "$CONFLICTS" ]; then
+            echo "::error::Terdeteksi conflict marker yang belum diselesaikan:"
+            echo "$CONFLICTS"
+            exit 1
+          fi
+          echo "Pemindaian keamanan lulus (0 file sensitif, 0 konflik)."
+
+  flutter-mobile-web-ci:
+    name: Flutter Analyze & Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: laundryflow_mobile
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Install SQLite3 Native Library (sqflite_common_ffi)
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsqlite3-0 libsqlite3-dev
+
+      - name: Setup Flutter Stable SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install Flutter Dependencies
+        run: flutter pub get
+
+      - name: Run Flutter Static Analysis
+        run: flutter analyze
+
+      - name: Run Flutter Unit, Widget & Integration Tests
+        run: flutter test --reporter compact
+
+  laravel-backend-ci:
+    name: Laravel API & Security Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: laundryflow_backend
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, bcmath, sqlite3, pdo_sqlite
+          coverage: none
+
+      - name: Install Composer Dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Prepare Environment & Test Database
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          touch database/database.sqlite
+
+      - name: Check Code Formatting (Laravel Pint)
+        run: php ./vendor/bin/pint --test
+
+      - name: Run Laravel Feature & Security Tests
+        run: php artisan test

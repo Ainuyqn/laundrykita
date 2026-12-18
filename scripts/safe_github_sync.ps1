@@ -8,7 +8,7 @@ $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $RepoRoot
 
 $ExpectedRemote = 'https://github.com/Ainuyqn/laundrykita.git'
-$ExpectedBranch = 'main'
+$AllowedBranchPattern = '^(main|(feat|fix|test|chore|docs)/[A-Za-z0-9._/-]+)$'
 
 function Invoke-GitChecked {
     param(
@@ -29,10 +29,10 @@ function Invoke-GitChecked {
 }
 
 Write-Host "=================================================================" -ForegroundColor Cyan
-Write-Host "   SAFE GITHUB AUTO-SYNC PIPELINE (Ainuyqn/laundrykita -> main)  " -ForegroundColor Cyan
+Write-Host "   SAFE GITHUB AUTO-SYNC PIPELINE (Ainuyqn/laundrykita)          " -ForegroundColor Cyan
 Write-Host "=================================================================" -ForegroundColor Cyan
 
-# 1. Verifikasi Remote Origin & Branch (DILARANG mengubah URL repository)
+# 1. Verifikasi Remote Origin & Struktur Branch Kolaborasi
 $ErrorActionPreference = 'Continue'
 $actualRemote = (& git remote get-url origin 2>$null | Out-String).Trim()
 $actualBranch = (& git rev-parse --abbrev-ref HEAD 2>$null | Out-String).Trim()
@@ -43,8 +43,8 @@ if ($actualRemote -ne $ExpectedRemote) {
     throw "ABORTED: Remote origin ($actualRemote) tidak sesuai dengan $ExpectedRemote!"
 }
 
-if ($actualBranch -ne $ExpectedBranch) {
-    throw "ABORTED: Branch aktif ($actualBranch) bukan '$ExpectedBranch'."
+if ($actualBranch -notmatch $AllowedBranchPattern) {
+    throw "ABORTED: Nama branch '$actualBranch' tidak sesuai standar kolaborasi LaundryKita (gunakan feat/*, fix/*, test/*, atau main)."
 }
 
 # 2. Periksa konflik Git / rebase yang menggantung
@@ -70,11 +70,11 @@ $statusLines = @(& git status --porcelain)
 $ErrorActionPreference = 'Stop'
 
 if (-not $statusLines -or $statusLines.Count -eq 0) {
-    Write-Host "[OK] Tidak ada perubahan baru. Working tree sudah tersinkron dengan origin/main." -ForegroundColor Green
+    Write-Host "[OK] Tidak ada perubahan baru. Working tree bersih pada branch '$actualBranch'." -ForegroundColor Green
     exit 0
 }
 
-Write-Host "[1/6] Memeriksa daftar file yang berubah..." -ForegroundColor Yellow
+Write-Host "[1/6] Memeriksa daftar file yang berubah pada branch '$actualBranch'..." -ForegroundColor Yellow
 $changedFiles = @()
 foreach ($line in $statusLines) {
     if (-not $line -or $line.Length -lt 4) { continue }
@@ -105,7 +105,7 @@ foreach ($f in $changedFiles) {
     }
 
     if ($norm -notmatch '\.(png|ico|wasm|ttf|otf|jpg|jpeg|webp)$' -and $norm -ne 'scripts/safe_github_sync.ps1' -and $norm -ne '.githooks/pre-commit' -and (Test-Path $f -PathType Leaf)) {
-        $secretHit = Select-String -Path $f -Pattern 'ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z\-_]{35}|APP_KEY=base64:\S+|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|<<<<<<< HEAD' -ErrorAction SilentlyContinue
+        $secretHit = Select-String -Path $f -Pattern 'ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z\-_]{35}|APP_KEY=base64:\S+|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|^[<]{7} HEAD' -ErrorAction SilentlyContinue
         if ($secretHit) {
             throw "SECURITY BLOCK: Pola secret/token/conflict marker ditemukan pada $norm (baris $($secretHit[0].LineNumber))!"
         }
@@ -191,13 +191,13 @@ if ($stagedCount -eq 0) {
 Invoke-GitChecked -Arguments @('commit', '-m', $CommitMessage) -FailureMessage 'ABORTED: Gagal membuat Git commit'
 
 # 8. Push Aman (TANPA --force) & Verifikasi SHA di Remote GitHub
-Write-Host "[5/6] Mengirim (push) commit ke $ExpectedRemote (branch: $ExpectedBranch)..." -ForegroundColor Yellow
-Invoke-GitChecked -Arguments @('push', 'origin', $ExpectedBranch) -FailureMessage "ABORTED: git push ke origin/$ExpectedBranch gagal"
+Write-Host "[5/6] Mengirim (push) commit ke $ExpectedRemote (branch: $actualBranch)..." -ForegroundColor Yellow
+Invoke-GitChecked -Arguments @('push', '-u', 'origin', $actualBranch) -FailureMessage "ABORTED: git push ke origin/$actualBranch gagal"
 
 Write-Host "[6/6] Memverifikasi kesesuaian commit SHA di GitHub remote..." -ForegroundColor Yellow
 $ErrorActionPreference = 'Continue'
 $localSha = (& git rev-parse HEAD | Out-String).Trim()
-$remoteLine = (& git ls-remote origin "refs/heads/$ExpectedBranch" | Select-Object -First 1 | Out-String).Trim()
+$remoteLine = (& git ls-remote origin "refs/heads/$actualBranch" | Select-Object -First 1 | Out-String).Trim()
 $ErrorActionPreference = 'Stop'
 
 $remoteSha = ($remoteLine -split '\s+')[0].Trim()
@@ -209,6 +209,9 @@ Write-Host ""
 Write-Host "=================================================================" -ForegroundColor Green
 Write-Host " SINKRONISASI GITHUB BERHASIL & TERVERIFIKASI!" -ForegroundColor Green
 Write-Host " Repository : https://github.com/Ainuyqn/laundrykita" -ForegroundColor Cyan
-Write-Host " Branch     : $ExpectedBranch" -ForegroundColor Cyan
+Write-Host " Branch     : $actualBranch" -ForegroundColor Cyan
 Write-Host " Commit SHA : $localSha ($stagedCount file diperbarui)" -ForegroundColor Cyan
+if ($actualBranch -ne 'main') {
+    Write-Host " Buat PR    : https://github.com/Ainuyqn/laundrykita/pull/new/$actualBranch" -ForegroundColor Yellow
+}
 Write-Host "=================================================================" -ForegroundColor Green

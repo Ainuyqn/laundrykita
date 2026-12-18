@@ -1,14 +1,38 @@
 #!/bin/sh
-# Git Pre-Push Safety Gate — LaundryKita
-# Memastikan push hanya mengarah ke repository resmi https://github.com/Ainuyqn/laundrykita.git
+# Git Pre-Push Safety & Branch Governance Gate — LaundryKita
+# 1. Memastikan push hanya ke repository resmi https://github.com/Ainuyqn/laundrykita.git
+# 2. Mencegah penghapusan branch main
+# 3. Memastikan nama branch sesuai konvensi (main, feat/*, fix/*, test/*, chore/*, docs/*)
 
 REMOTE_NAME="$1"
 REMOTE_URL="$2"
 EXPECTED_URL="https://github.com/Ainuyqn/laundrykita.git"
+ZERO_SHA="0000000000000000000000000000000000000000"
 
 if [ "$REMOTE_URL" != "$EXPECTED_URL" ]; then
   echo "[GIT SAFETY BLOCK] Push ditolak! Remote URL ($REMOTE_URL) bukan $EXPECTED_URL."
   exit 1
 fi
+
+while read LOCAL_REF LOCAL_SHA REMOTE_REF REMOTE_SHA; do
+  if [ "$REMOTE_REF" = "refs/heads/main" ] && [ "$LOCAL_SHA" = "$ZERO_SHA" ]; then
+    echo "[GIT SAFETY BLOCK] Dilarang menghapus branch utama 'main'!"
+    exit 1
+  fi
+
+  case "$REMOTE_REF" in
+    refs/heads/*)
+      BRANCH_NAME="${REMOTE_REF#refs/heads/}"
+      case "$BRANCH_NAME" in
+        main|feat/*|fix/*|test/*|chore/*|docs/*)
+          ;;
+        *)
+          echo "[BRANCH GOVERNANCE] Nama branch '$BRANCH_NAME' tidak sesuai standar. Gunakan feat/*, fix/*, atau test/*."
+          exit 1
+          ;;
+      esac
+      ;;
+  esac
+done
 
 exit 0

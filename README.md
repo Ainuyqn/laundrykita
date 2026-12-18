@@ -237,4 +237,24 @@ Project ini terhubung secara permanen ke repositori GitHub:
    4. Menjalankan `flutter analyze` + `flutter test` serta `pint --test` + `php artisan test` — **membatalkan commit/push jika ada satu pun pengujian yang gagal**.
    5. Melakukan `git add -A`, membuat commit, mendorong ke `origin main` (**tanpa pernah menggunakan `--force`**), dan memverifikasi bahwa SHA commit lokal (`HEAD`) telah identik dengan SHA `origin/main` di GitHub.
 3. **Proteksi Git Hooks Lokal (`.githooks/pre-commit` & `.githooks/pre-push`)**:
-   - Menolak commit maupun push secara langsung dari terminal apabila terdeteksi berkas sensitif atau upaya *force push* / perubahan URL repositori.
+   - Menolak commit maupun push secara langsung dari terminal apabila terdeteksi berkas sensitif, penghapusan branch `main`, atau upaya *force push* / perubahan URL repositori.
+
+---
+
+## Sistem Kolaborasi Tim & Alur Pull Request
+
+Kolaborasi pengembangan **LaundryKita** berlangsung di satu repository utama (`https://github.com/Ainuyqn/laundrykita`):
+- **Owner & Reviewer**: `@Ainuyqn` (ditetapkan otomatis melalui `.github/CODEOWNERS`).
+- **Collaborator (`Write`)**: `@stnanisah-dot`.
+- **Struktur Branch**:
+  - `main` — Versi utama yang terproteksi (*Branch Protection* aktif).
+  - `feat/<nama-fitur>` — Pengembangan fitur baru.
+  - `fix/<nama-perbaikan>` — Perbaikan bug.
+  - `test/<nama-pengujian>` — Pengujian aplikasi.
+- **Alur Pull Request & Approval**:
+  1. Selalu jalankan `git checkout main && git pull origin main` sebelum membuat branch pekerjaan baru.
+  2. Kerjakan perubahan pada branch `feat/*`, `fix/*`, atau `test/*`, lalu commit dan push branch tersebut ke `origin`.
+  3. Buat **Pull Request** (`base: main` ← `compare: branch-pekerjaan`) menggunakan template otomatis `.github/pull_request_template.md`.
+  4. GitHub Actions (`.github/workflows/ci-laundrykita.yml`) otomatis memverifikasi struktur branch, keamanan, `flutter analyze` + `flutter test`, serta `pint` + `php artisan test` pada tab **Checks**.
+  5. Reviewer (`@Ainuyqn`) memeriksa tab **Commits**, **Checks**, dan **Files changed**, lalu memberikan **Approval** sebelum menekan **Merge pull request**.
+  6. Panduan langkah demi langkah selengkapnya tersedia di [`CONTRIBUTING.md`](CONTRIBUTING.md).
