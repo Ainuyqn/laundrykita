@@ -143,6 +143,7 @@ class _ServiceFormSheetState extends ConsumerState<ServiceFormSheet> {
       child: SingleChildScrollView(
         child: Form(
           key: _formKey,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -177,8 +178,15 @@ class _ServiceFormSheetState extends ConsumerState<ServiceFormSheet> {
                   prefixIcon: Icon(Icons.local_laundry_service_outlined),
                 ),
                 validator: (val) {
-                  if (val == null || val.trim().length < 2) {
+                  final trimmed = (val ?? '').trim();
+                  if (trimmed.length < 2) {
                     return 'Nama layanan minimal 2 karakter';
+                  }
+                  if (trimmed.length > 80) {
+                    return 'Nama layanan maksimal 80 karakter';
+                  }
+                  if (RegExp(r'^\d+$').hasMatch(trimmed)) {
+                    return 'Nama layanan tidak boleh hanya berisi angka';
                   }
                   return null;
                 },
@@ -253,6 +261,12 @@ class _ServiceFormSheetState extends ConsumerState<ServiceFormSheet> {
                   if (parsed == null || parsed <= 0) {
                     return 'Masukkan harga lebih dari Rp0';
                   }
+                  if (parsed < 500) {
+                    return 'Harga layanan minimal Rp500';
+                  }
+                  if (parsed > 50000000) {
+                    return 'Harga layanan maksimal Rp50.000.000';
+                  }
                   return null;
                 },
               ),
@@ -303,6 +317,12 @@ class _ServiceFormSheetState extends ConsumerState<ServiceFormSheet> {
                   hintText: 'Contoh: Sudah termasuk setrika uap & plastik',
                   prefixIcon: Icon(Icons.notes_rounded),
                 ),
+                validator: (val) {
+                  if ((val ?? '').trim().length > 250) {
+                    return 'Deskripsi layanan maksimal 250 karakter';
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: AppSpacing.sm),
               SwitchListTile(
