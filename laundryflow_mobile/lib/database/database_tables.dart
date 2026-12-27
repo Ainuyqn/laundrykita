@@ -15,10 +15,12 @@ class DatabaseTables {
   static const String settings = 'settings';
   static const String syncLogs = 'sync_logs';
 
-  // Tabel Pendukung Operasional Offline-First & Audit Keamanan Owner-Only
+  // Tabel Pendukung Operasional Offline-First, Stok Bahan (PB-06), & Audit Keamanan Owner-Only
   static const String syncQueue = 'sync_queue';
   static const String orderSequences = 'order_sequences';
   static const String securityAuditLogs = 'security_audit_logs';
+  static const String inventoryItems = 'inventory_items';
+  static const String inventoryMovements = 'inventory_movements';
 
   static const List<String> coreTables = [
     outlets,
@@ -36,6 +38,8 @@ class DatabaseTables {
 
   static const List<String> allManagedTables = [
     ...coreTables,
+    inventoryItems,
+    inventoryMovements,
     syncQueue,
     orderSequences,
     securityAuditLogs,

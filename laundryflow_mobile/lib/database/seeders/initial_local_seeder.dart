@@ -241,5 +241,86 @@ class InitialLocalSeeder {
         conflictAlgorithm: ConflictAlgorithm.ignore,
       );
     }
+
+    // 5. Katalog Awal Bahan Operasional Laundry (Sprint 2 — PB-06: tanpa transaksi keuangan dummy)
+    await seedDefaultInventoryItems(db, outletId: defaultOutletId, now: now);
+  }
+
+  static Future<void> seedDefaultInventoryItems(
+    DatabaseExecutor db, {
+    String outletId = defaultOutletId,
+    DateTime? now,
+  }) async {
+    const uuid = Uuid();
+    final ts = (now ?? DateTime.now()).toUtc();
+    final existingCountRows = await db.rawQuery(
+      'SELECT COUNT(*) AS cnt FROM ${DatabaseTables.inventoryItems}',
+    );
+    final existingCount =
+        (existingCountRows.first['cnt'] as num?)?.toInt() ?? 0;
+    if (existingCount > 0) return;
+
+    final starterItems = <InventoryItemModel>[
+      InventoryItemModel(
+        id: uuid.v4(),
+        outletId: outletId,
+        name: 'Deterjen Cair Matic',
+        category: InventoryCategory.deterjen,
+        unit: InventoryUnit.liter,
+        currentStock: 0,
+        minStock: 5,
+        unitCost: 18000,
+        notes: 'Deterjen utama mesin cuci front-loading',
+        createdAt: ts,
+        updatedAt: ts,
+      ),
+      InventoryItemModel(
+        id: uuid.v4(),
+        outletId: outletId,
+        name: 'Pewangi Laundry Sakura',
+        category: InventoryCategory.pewangi,
+        unit: InventoryUnit.liter,
+        currentStock: 0,
+        minStock: 3,
+        unitCost: 28000,
+        notes: 'Parfum finishing sebelum packing pakaian',
+        createdAt: ts,
+        updatedAt: ts,
+      ),
+      InventoryItemModel(
+        id: uuid.v4(),
+        outletId: outletId,
+        name: 'Pelembut Pakaian (Softener)',
+        category: InventoryCategory.pelembut,
+        unit: InventoryUnit.liter,
+        currentStock: 0,
+        minStock: 3,
+        unitCost: 20000,
+        notes: 'Pelembut bilasan akhir cucian',
+        createdAt: ts,
+        updatedAt: ts,
+      ),
+      InventoryItemModel(
+        id: uuid.v4(),
+        outletId: outletId,
+        name: 'Plastik Packing Laundry',
+        category: InventoryCategory.kemasan,
+        unit: InventoryUnit.pack,
+        currentStock: 0,
+        minStock: 2,
+        unitCost: 25000,
+        notes: 'Plastik kemasan pakaian bersih',
+        createdAt: ts,
+        updatedAt: ts,
+      ),
+    ];
+
+    for (final item in starterItems) {
+      await db.insert(
+        DatabaseTables.inventoryItems,
+        item.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
   }
 }

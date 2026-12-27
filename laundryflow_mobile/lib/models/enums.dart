@@ -215,3 +215,79 @@ enum ExpenseCategory {
     );
   }
 }
+
+/// Kategori bahan operasional laundry (Sprint 2 — Backlog PB-06 Stok Bahan).
+enum InventoryCategory {
+  deterjen('deterjen', 'Deterjen'),
+  pewangi('pewangi', 'Pewangi'),
+  pelembut('pelembut', 'Pelembut / Softener'),
+  pemutih('pemutih', 'Pemutih & Noda'),
+  kemasan('kemasan', 'Plastik & Kemasan'),
+  lainnya('lainnya', 'Bahan Lainnya');
+
+  const InventoryCategory(this.dbValue, this.label);
+  final String dbValue;
+  final String label;
+
+  ExpenseCategory get mappedExpenseCategory {
+    switch (this) {
+      case InventoryCategory.deterjen:
+      case InventoryCategory.pemutih:
+        return ExpenseCategory.detergen;
+      case InventoryCategory.pewangi:
+      case InventoryCategory.pelembut:
+        return ExpenseCategory.pewangi;
+      case InventoryCategory.kemasan:
+        return ExpenseCategory.plastik;
+      case InventoryCategory.lainnya:
+        return ExpenseCategory.lainnya;
+    }
+  }
+
+  static InventoryCategory fromDb(String? value) {
+    return InventoryCategory.values.firstWhere(
+      (e) => e.dbValue == value,
+      orElse: () => InventoryCategory.deterjen,
+    );
+  }
+}
+
+/// Satuan takaran stok bahan laundry.
+enum InventoryUnit {
+  liter('liter', 'Liter (L)', 'L'),
+  ml('ml', 'Mililiter (mL)', 'mL'),
+  kg('kg', 'Kilogram (kg)', 'kg'),
+  gram('gram', 'Gram (g)', 'g'),
+  pcs('pcs', 'Buah / Botol (pcs)', 'pcs'),
+  pack('pack', 'Pak / Roll (pack)', 'pack');
+
+  const InventoryUnit(this.dbValue, this.label, this.shortUnit);
+  final String dbValue;
+  final String label;
+  final String shortUnit;
+
+  static InventoryUnit fromDb(String? value) {
+    return InventoryUnit.values.firstWhere(
+      (e) => e.dbValue == value,
+      orElse: () => InventoryUnit.liter,
+    );
+  }
+}
+
+/// Jenis transaksi mutasi stok bahan laundry.
+enum InventoryMovementType {
+  restock('restock', 'Stok Masuk'),
+  usage('usage', 'Pemakaian'),
+  adjustment('adjustment', 'Penyesuaian Opname');
+
+  const InventoryMovementType(this.dbValue, this.label);
+  final String dbValue;
+  final String label;
+
+  static InventoryMovementType fromDb(String? value) {
+    return InventoryMovementType.values.firstWhere(
+      (e) => e.dbValue == value,
+      orElse: () => InventoryMovementType.restock,
+    );
+  }
+}

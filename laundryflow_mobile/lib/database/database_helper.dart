@@ -185,6 +185,70 @@ class DatabaseHelper {
               }
             });
           }
+          if (oldVersion < 4) {
+            await db.transaction((txn) async {
+              await txn.execute('''
+                CREATE TABLE IF NOT EXISTS ${DatabaseTables.inventoryItems} (
+                  id TEXT PRIMARY KEY,
+                  outlet_id TEXT NOT NULL,
+                  name TEXT NOT NULL,
+                  category TEXT NOT NULL,
+                  unit TEXT NOT NULL,
+                  current_stock REAL NOT NULL DEFAULT 0 CHECK (current_stock >= 0),
+                  min_stock REAL NOT NULL DEFAULT 0 CHECK (min_stock >= 0),
+                  unit_cost INTEGER NOT NULL DEFAULT 0 CHECK (unit_cost >= 0),
+                  notes TEXT,
+                  is_active INTEGER NOT NULL DEFAULT 1,
+                  created_at TEXT NOT NULL,
+                  updated_at TEXT NOT NULL,
+                  deleted_at TEXT,
+                  sync_status TEXT NOT NULL DEFAULT 'pending',
+                  sync_version INTEGER NOT NULL DEFAULT 1,
+                  FOREIGN KEY (outlet_id) REFERENCES ${DatabaseTables.outlets}(id) ON DELETE RESTRICT
+                )
+              ''');
+              await txn.execute('''
+                CREATE TABLE IF NOT EXISTS ${DatabaseTables.inventoryMovements} (
+                  id TEXT PRIMARY KEY,
+                  outlet_id TEXT NOT NULL,
+                  item_id TEXT NOT NULL,
+                  movement_type TEXT NOT NULL,
+                  quantity_delta REAL NOT NULL,
+                  stock_before REAL NOT NULL,
+                  stock_after REAL NOT NULL CHECK (stock_after >= 0),
+                  total_cost INTEGER NOT NULL DEFAULT 0 CHECK (total_cost >= 0),
+                  notes TEXT,
+                  recorded_by TEXT,
+                  recorded_by_name TEXT NOT NULL,
+                  created_at TEXT NOT NULL,
+                  sync_status TEXT NOT NULL DEFAULT 'pending',
+                  sync_version INTEGER NOT NULL DEFAULT 1,
+                  FOREIGN KEY (outlet_id) REFERENCES ${DatabaseTables.outlets}(id) ON DELETE RESTRICT,
+                  FOREIGN KEY (item_id) REFERENCES ${DatabaseTables.inventoryItems}(id) ON DELETE RESTRICT,
+                  FOREIGN KEY (recorded_by) REFERENCES ${DatabaseTables.users}(id) ON DELETE SET NULL
+                )
+              ''');
+              await txn.execute(
+                'CREATE INDEX IF NOT EXISTS idx_inventory_items_outlet_cat ON ${DatabaseTables.inventoryItems}(outlet_id, category, is_active)',
+              );
+              await txn.execute(
+                'CREATE INDEX IF NOT EXISTS idx_inventory_movements_item_date ON ${DatabaseTables.inventoryMovements}(item_id, created_at)',
+              );
+
+              final outletRows = await txn.query(
+                DatabaseTables.outlets,
+                columns: ['id'],
+                limit: 1,
+              );
+              final outletId = outletRows.isNotEmpty
+                  ? outletRows.first['id'] as String
+                  : InitialLocalSeeder.defaultOutletId;
+              await InitialLocalSeeder.seedDefaultInventoryItems(
+                txn,
+                outletId: outletId,
+              );
+            });
+          }
         },
       ),
     );

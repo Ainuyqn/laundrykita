@@ -8,6 +8,7 @@ import '../../screens/customers/customer_detail_screen.dart';
 import '../../screens/customers/customers_screen.dart';
 import '../../screens/dashboard/dashboard_screen.dart';
 import '../../screens/expenses/expenses_screen.dart';
+import '../../screens/inventory/inventory_screen.dart';
 import '../../screens/orders/order_detail_screen.dart';
 import '../../screens/orders/orders_screen.dart';
 import '../../screens/orders/receipt_preview_screen.dart';
@@ -140,6 +141,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: AppRoutes.ownerControl,
             builder: (context, state) => const OwnerControlCenterScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.inventory,
+            builder: (context, state) => const InventoryScreen(),
           ),
         ],
       ),

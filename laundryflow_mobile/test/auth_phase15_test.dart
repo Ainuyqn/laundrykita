@@ -161,9 +161,9 @@ void main() {
         );
         expect(relogin.user.email, equals('owner@laundrykita.id'));
 
-        // 7. Uji Pusat Kendali Sistem Owner (Database 14 tabel, Integritas FK, & Audit Log)
+        // 7. Uji Pusat Kendali Sistem Owner (Database 16 tabel, Integritas FK, & Audit Log)
         final controlBundle = await authRepo.loadOwnerSystemControlBundle();
-        expect(controlBundle.totalTablesCount, equals(14));
+        expect(controlBundle.totalTablesCount, equals(16));
         expect(controlBundle.foreignKeyIntegrityOk, isTrue);
         expect(controlBundle.securityAuditLogs, isNotEmpty);
 

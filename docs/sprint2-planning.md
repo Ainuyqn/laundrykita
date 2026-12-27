@@ -8,10 +8,10 @@ Melengkapi fitur Sprint 2 (laporan keuangan, stok bahan, cetak nota,
 belanja dan status pembayaran) dan menyiapkannya untuk staging.
 
 ## Backlog
-| ID | Fitur | Status di repo (24 Des 2026) |
+| ID | Fitur | Status di repo (27 Des 2026) |
 |---|---|---|
 | PB-05 | Laporan keuangan | Kode ada, perlu diuji |
-| PB-06 | Stok deterjen dan pewangi | Belum ada |
+| PB-06 | Stok deterjen dan pewangi | Tabel, model, fungsi, layar, & tes selesai |
 | PB-07 | Cetak nota | Kode ada, perlu diuji |
 | PB-08 | Belanja dan status bayar/DP | Kode ada, perlu diuji |
 

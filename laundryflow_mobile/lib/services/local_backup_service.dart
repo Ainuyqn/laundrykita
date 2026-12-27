@@ -108,7 +108,7 @@ class LocalBackupService {
   static const Uuid _uuid = Uuid();
   static final DateFormat _stampFormat = DateFormat('yyyyMMdd_HHmmss');
 
-  /// Urutan 13 tabel SQLite dari induk ke anak (aman untuk INSERT berurutan & DELETE terbalik).
+  /// Urutan 16 tabel SQLite dari induk ke anak (aman untuk INSERT berurutan & DELETE terbalik).
   static const List<String> orderedTables = [
     DatabaseTables.outlets,
     DatabaseTables.users,
@@ -119,6 +119,8 @@ class LocalBackupService {
     DatabaseTables.orderStatusHistories,
     DatabaseTables.payments,
     DatabaseTables.expenses,
+    DatabaseTables.inventoryItems,
+    DatabaseTables.inventoryMovements,
     DatabaseTables.settings,
     DatabaseTables.syncLogs,
     DatabaseTables.syncQueue,

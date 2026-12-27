@@ -2,6 +2,7 @@ export 'customer_model.dart';
 export 'dashboard_models.dart';
 export 'enums.dart';
 export 'expense_model.dart';
+export 'inventory_model.dart';
 export 'order_model.dart';
 export 'outlet_model.dart';
 export 'payment_model.dart';
