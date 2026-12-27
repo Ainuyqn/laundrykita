@@ -291,6 +291,51 @@ class MigrationV1 {
       )
     ''');
 
+    // 15. inventory_items (Master Stok Bahan Deterjen, Pewangi, & Operasional — Sprint 2 PB-06)
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ${DatabaseTables.inventoryItems} (
+        id TEXT PRIMARY KEY,
+        outlet_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        unit TEXT NOT NULL,
+        current_stock REAL NOT NULL DEFAULT 0 CHECK (current_stock >= 0),
+        min_stock REAL NOT NULL DEFAULT 0 CHECK (min_stock >= 0),
+        unit_cost INTEGER NOT NULL DEFAULT 0 CHECK (unit_cost >= 0),
+        notes TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        sync_status TEXT NOT NULL DEFAULT 'pending',
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        FOREIGN KEY (outlet_id) REFERENCES ${DatabaseTables.outlets}(id) ON DELETE RESTRICT
+      )
+    ''');
+
+    // 16. inventory_movements (Buku Besar Mutasi Stok Masuk, Pemakaian, & Opname — Sprint 2 PB-06)
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ${DatabaseTables.inventoryMovements} (
+        id TEXT PRIMARY KEY,
+        outlet_id TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        movement_type TEXT NOT NULL,
+        quantity_delta REAL NOT NULL,
+        stock_before REAL NOT NULL,
+        stock_after REAL NOT NULL CHECK (stock_after >= 0),
+        total_cost INTEGER NOT NULL DEFAULT 0 CHECK (total_cost >= 0),
+        notes TEXT,
+        recorded_by TEXT,
+        recorded_by_name TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        sync_status TEXT NOT NULL DEFAULT 'pending',
+        sync_version INTEGER NOT NULL DEFAULT 1,
+        FOREIGN KEY (outlet_id) REFERENCES ${DatabaseTables.outlets}(id) ON DELETE RESTRICT,
+        FOREIGN KEY (item_id) REFERENCES ${DatabaseTables.inventoryItems}(id) ON DELETE RESTRICT,
+        FOREIGN KEY (recorded_by) REFERENCES ${DatabaseTables.users}(id) ON DELETE SET NULL
+      )
+    ''');
+
     // Pembuatan Indeks Performa Query & Sinkronisasi
     final indexStatements = <String>[
       'CREATE INDEX idx_customers_outlet_name ON ${DatabaseTables.customers}(outlet_id, name)',
@@ -309,6 +354,8 @@ class MigrationV1 {
       'CREATE INDEX idx_payments_sync ON ${DatabaseTables.payments}(sync_status)',
       'CREATE INDEX idx_expenses_date_cat ON ${DatabaseTables.expenses}(outlet_id, expense_date, category)',
       'CREATE INDEX idx_expenses_sync ON ${DatabaseTables.expenses}(sync_status)',
+      'CREATE INDEX IF NOT EXISTS idx_inventory_items_outlet_cat ON ${DatabaseTables.inventoryItems}(outlet_id, category, is_active)',
+      'CREATE INDEX IF NOT EXISTS idx_inventory_movements_item_date ON ${DatabaseTables.inventoryMovements}(item_id, created_at)',
       'CREATE INDEX idx_sync_queue_status ON ${DatabaseTables.syncQueue}(status, next_retry_at, created_at)',
     ];
 

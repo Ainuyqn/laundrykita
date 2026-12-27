@@ -38,6 +38,7 @@ class AppRoutes {
   static const String settings = '/settings';
   static const String profile = '/profile';
   static const String ownerControl = '/owner-control';
+  static const String inventory = '/inventory';
 
   static const List<AppMenuDestination> allMenus = [
     // 1. Dashboard
@@ -152,6 +153,15 @@ class AppRoutes {
       section: 'Sistem & Akun',
       icon: Icons.admin_panel_settings_outlined,
       selectedIcon: Icons.admin_panel_settings_rounded,
+    ),
+    // 13. Stok Bahan Operasional (Sprint 2 — Backlog PB-06: Deterjen & Pewangi)
+    AppMenuDestination(
+      path: inventory,
+      title: 'Stok Bahan',
+      shortLabel: 'Stok Bahan',
+      section: 'Operasional & Katalog',
+      icon: Icons.inventory_2_outlined,
+      selectedIcon: Icons.inventory_2_rounded,
     ),
   ];
 
